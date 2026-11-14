@@ -1,6 +1,6 @@
 CodeBuddy, 8–12 yaşındaki çocukların mini oyunlar oynayarak kodlama öğrenebileceği Türkçe bir mobil uygulama projesi. Çocuklar oyun içinde kısa kodlar yazıp çalıştıracak, yaptıkları değişikliklerin sonucunu görecek ve hata yaptıklarında yeniden deneyebilecek. Özellikle yazılım kurslarına zaman veya bütçe ayıramayan ailelerin çocuklarına evde kendi hızlarında pratik yapabilecekleri bir seçenek sunmak istiyoruz.
 
-Her oyunun kendine özgü bir görseli olacak ve çocuk ilgisini çeken oyunu seçip doğrudan başlayabilecek. Bir oyunda nişan alma mekaniğini kodla birleştirebilir, başka bir oyunda sırayla yapılması gereken hamleleri kod satırlarına dönüştürebiliriz. Göreve göre çocuk hazır bir kodu düzenleyecek, eksik bir ifadeyi tamamlayacak veya kısa bir komutu kendisi yazacak. PBS KIDS Games
+Her oyunun kendine özgü bir görseli olacak ve çocuk ilgisini çeken oyunu seçip doğrudan başlayabilecek. Bir oyunda nişan alma mekaniğini kodla birleştirebilir, başka bir oyunda sırayla yapılması gereken hamleleri kod satırlarına dönüştürebiliriz. Göreve göre çocuk hazır bir kodu düzenleyecek, eksik bir ifadeyi tamamlayacak veya kısa bir komutu kendisi yazacak. 
 
 Çocuk takıldığında ekibin hazırladığı çözüm yolunu inceleyebilecek veya sohbet asistanına soru sorabilecek. Asistan, açıklamasını çocuğun oynadığı göreve, varsa son hatasına ve o görev için hazırlanan çözüm yoluna dayandıracak.
 Teknoloji yığını 

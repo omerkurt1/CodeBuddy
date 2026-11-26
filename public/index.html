@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="description" content="CodeBuddy oyun kütüphanesini keşfet. Çocuklar için kodlama mini oyunlarının tasarım önizlemesi." />
+    <title>CodeBuddy</title>
+    <style>
+      :root {
+        --ink: #102345;
+        --blue: #0875D1;
+        --white: #FFFFFF;
+        --selection: #DCEFFF;
+        --scrollbar: #C9D6E4;
+      }
+      html, body { height: 100%; overflow-x: clip; background: var(--white); }
+      body { margin: 0; overflow-y: hidden; }
+      #root { display: flex; height: 100%; flex: 1; }
+      ::selection { background: var(--selection); color: var(--ink); }
+      :focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
+      * { scrollbar-color: var(--scrollbar) var(--white); scrollbar-width: thin; }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation: none !important; scroll-behavior: auto !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>CodeBuddy'yi açmak için tarayıcının JavaScript özelliğini etkinleştir.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

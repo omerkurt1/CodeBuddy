@@ -1,0 +1,28 @@
+import { expect, test } from '@playwright/test';
+
+for (const method of ['Oyuna gir', 'Misafir olarak oyna']) {
+  test(`${method} formu kapatır ve köprü sahnesinden sonra oyunları açar`, async ({ page }) => {
+    await page.goto('/giris', { waitUntil: 'domcontentloaded' });
+    const form = page.getByRole('heading', { name: 'Kod Ormanı' });
+    await expect(form).toBeVisible({ timeout: 40_000 });
+    const boxes = await form.boundingBox();
+    expect(boxes?.x).toBeLessThan(160);
+    expect(boxes?.y).toBeLessThan(200);
+    if ((page.viewportSize()?.width ?? 0) < 760) {
+      const guest = await page.getByRole('button', { name: 'Misafir olarak oyna' }).boundingBox();
+      const scenery = await page.getByTestId('orman-bekleyis').boundingBox();
+      expect(scenery?.y).toBeGreaterThan((guest?.y ?? 0) + (guest?.height ?? 0));
+    }
+    if (method === 'Oyuna gir') {
+      await page.getByRole('button', { name: 'Deneme bilgilerini doldur' }).click();
+    }
+    await page.getByRole('button', { name: method, exact: true }).click();
+    const scene = page.getByTestId('orman-gecis-animasyonu');
+    await expect(scene).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Atölye', exact: true })).toHaveCount(0);
+    const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    await expect(scene.locator(reduced ? 'img[src*="orman-kucak"]' : 'img[src*="orman-gecisi"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Demo Oyun Örnekleri' })).toBeVisible();
+  });
+}

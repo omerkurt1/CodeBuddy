@@ -6,6 +6,7 @@ import {
   initializeDatabase,
   loginMember,
   markDemoCompleted,
+  markLessonProgress,
   readSession,
   registerMember,
   saveLastGame,
@@ -33,11 +34,16 @@ test('SQLite ilk açılışı, misafir/üye oturumlarını ve demo ilerlemesini 
     await enterGuest(database);
     await saveLastGame(database, 'kiyi-pusulasi');
     await markDemoCompleted(database, 'kiyi-pusulasi');
+    await markLessonProgress(database, 'yem-sayaci', 'seen');
 
     const guestSession = await readSession(database);
     assert.equal(guestSession.auth_mode, 'guest');
     assert.equal(guestSession.last_game_id, 'kiyi-pusulasi');
     assert.deepEqual(guestSession.completed_game_ids, ['kiyi-pusulasi']);
+    assert.deepEqual(guestSession.seen_lesson_ids, ['yem-sayaci']);
+    assert.deepEqual(guestSession.completed_lesson_ids, []);
+    await markLessonProgress(database, 'yem-sayaci', 'completed');
+    await markLessonProgress(database, 'yem-sayaci', 'completed');
 
     // Misafir üye olduğunda tamamladığı demo yeni üyeye aktarılır.
     await registerMember(database, 'Deniz', 'deniz@ornek.com', '1234');
@@ -45,6 +51,8 @@ test('SQLite ilk açılışı, misafir/üye oturumlarını ve demo ilerlemesini 
     assert.equal(memberSession.auth_mode, 'member');
     assert.equal(memberSession.user_name, 'Deniz');
     assert.deepEqual(memberSession.completed_game_ids, ['kiyi-pusulasi']);
+    assert.deepEqual(memberSession.seen_lesson_ids, ['yem-sayaci']);
+    assert.deepEqual(memberSession.completed_lesson_ids, ['yem-sayaci']);
 
     // Aynı e-posta ile ikinci kayıt reddedilir.
     await assert.rejects(registerMember(database, 'Deniz 2', 'deniz@ornek.com', '9999'));
@@ -56,6 +64,7 @@ test('SQLite ilk açılışı, misafir/üye oturumlarını ve demo ilerlemesini 
     const loggedOut = await readSession(database);
     assert.equal(loggedOut.auth_mode, 'none');
     assert.equal(loggedOut.user_name, null);
+    assert.deepEqual(loggedOut.completed_lesson_ids, []);
 
     await loginMember(database, 'deniz@ornek.com', '1234');
     const loggedInAgain = await readSession(database);

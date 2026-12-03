@@ -7,6 +7,7 @@ import {
   loginMember as dbLoginMember,
   logoutSession as dbLogoutSession,
   markDemoCompleted as dbMarkDemoCompleted,
+  markLessonProgress,
   readSession,
   registerMember as dbRegisterMember,
   saveLastGame,
@@ -14,6 +15,7 @@ import {
   type Session,
 } from './data/storage';
 import { colors } from './theme';
+import type { LessonId, LessonProgress } from './data/lessonIds';
 
 type SessionContextValue = {
   session: Session;
@@ -24,6 +26,7 @@ type SessionContextValue = {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   completeDemo: (gameId: string) => Promise<void>;
+  recordLesson: (lesson: LessonId, state: LessonProgress) => Promise<void>;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -82,6 +85,13 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
     await reload();
   }, [database, reload]);
 
+  const recordLesson = useCallback(async (lesson: LessonId, state: LessonProgress) => {
+    await markLessonProgress(database, lesson, state);
+    const field = state === 'seen' ? 'seen_lesson_ids' : 'completed_lesson_ids';
+    setSession((current) => current && !current[field].includes(lesson)
+      ? { ...current, [field]: [...current[field], lesson] } : current);
+  }, [database]);
+
   if (failed) {
     return (
       <View style={styles.error}>
@@ -94,12 +104,60 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
 
   return (
     <SessionContext.Provider
-      value={{ session, setWelcomeSeen, recordVisit, continueAsGuest, register, login, logout, completeDemo }}
+      value={{ session, setWelcomeSeen, recordVisit, continueAsGuest, register, login, logout, completeDemo, recordLesson }}
     >
       {children}
     </SessionContext.Provider>
   );
 }
+
+export function TemporaryGuestSessionProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session>({
+    welcome_seen: 0,
+    last_game_id: null,
+    auth_mode: 'guest',
+    active_user_id: null,
+    user_name: null,
+    user_email: null,
+    completed_game_ids: [],
+    seen_lesson_ids: [],
+    completed_lesson_ids: [],
+  });
+
+  async function accountUnavailable() {
+    throw new Error('Hesabını açmak için sayfayı yenileyip yerel kaydı yeniden dene.');
+  }
+
+  const value: SessionContextValue = {
+    session,
+    async setWelcomeSeen(seen) {
+      setSession((current) => ({ ...current, welcome_seen: seen ? 1 : 0 }));
+    },
+    async recordVisit(id) {
+      setSession((current) => ({ ...current, last_game_id: id }));
+    },
+    async continueAsGuest() {
+      setSession((current) => ({ ...current, auth_mode: 'guest', welcome_seen: 1 }));
+    },
+    register: accountUnavailable,
+    login: accountUnavailable,
+    async logout() {
+      setSession((current) => ({ ...current, auth_mode: 'none' }));
+    },
+    async completeDemo(id) {
+      setSession((current) => current.completed_game_ids.includes(id)
+        ? current
+        : { ...current, completed_game_ids: [...current.completed_game_ids, id] });
+    },
+    async recordLesson(lesson, state) {
+      const field = state === 'seen' ? 'seen_lesson_ids' : 'completed_lesson_ids';
+      setSession((current) => current[field].includes(lesson) ? current : { ...current, [field]: [...current[field], lesson] });
+    },
+  };
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
 
 export function useSession() {
   const value = useContext(SessionContext);

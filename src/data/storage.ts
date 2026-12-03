@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { isLessonId, type LessonId, type LessonProgress } from './lessonIds.ts';
 
 export type AuthMode = 'none' | 'guest' | 'member';
 
@@ -10,9 +11,25 @@ export type Session = {
   user_name: string | null;
   user_email: string | null;
   completed_game_ids: string[];
+  seen_lesson_ids: LessonId[];
+  completed_lesson_ids: LessonId[];
 };
 
+export const LAUNCH_GAME_ID = 'kalkis-izni';
+export const FARM_GAME_ID = 'hayvan-ciftligi';
+export const DANCE_GAME_ID = 'dans-kombosu';
+export const PIZZA_GAME_ID = 'mutfak-pizza';
+export const SUSHI_GAME_ID = 'mutfak-sushi';
+export const TREASURE_GAME_ID = 'hazine-kazisi';
+
 const VALID_GAME_IDS = new Set([
+  TREASURE_GAME_ID,
+  DANCE_GAME_ID,
+  LAUNCH_GAME_ID,
+  FARM_GAME_ID,
+  PIZZA_GAME_ID,
+  SUSHI_GAME_ID,
+  'hazine-avcisi',
   'kiyi-pusulasi',
   'dalga-ritmi',
   'kum-kalesi-rotasi',
@@ -99,6 +116,11 @@ export async function readSession(database: SQLiteDatabase): Promise<Session> {
     ownerKey,
   );
 
+  const savedIds = completedRows.map(({ game_id }) => game_id);
+  const lessonProgress = (state: LessonProgress) => savedIds
+    .filter((id) => id.startsWith('lesson:' + state + ':'))
+    .map((id) => id.split(':')[2])
+    .filter(isLessonId);
   return {
     welcome_seen: row.welcome_seen,
     last_game_id: row.last_game_id,
@@ -106,7 +128,9 @@ export async function readSession(database: SQLiteDatabase): Promise<Session> {
     active_user_id: authMode === 'member' ? row.active_user_id : null,
     user_name: authMode === 'member' ? row.user_name : null,
     user_email: authMode === 'member' ? row.user_email : null,
-    completed_game_ids: completedRows.map((item) => item.game_id),
+    completed_game_ids: savedIds.filter((id) => !id.startsWith('lesson:')),
+    seen_lesson_ids: lessonProgress('seen'),
+    completed_lesson_ids: lessonProgress('completed'),
   };
 }
 
@@ -224,5 +248,15 @@ export async function markDemoCompleted(database: SQLiteDatabase, gameId: string
     'INSERT OR IGNORE INTO completed_demos (owner_key, game_id) VALUES (?, ?)',
     ownerKey,
     gameId,
+  );
+}
+
+export async function markLessonProgress(database: SQLiteDatabase, lesson: LessonId, state: LessonProgress) {
+  if (!isLessonId(lesson) || (state !== 'seen' && state !== 'completed')) throw new Error('Ders bulunamadı.');
+  const session = await readSession(database);
+  await database.runAsync(
+    'INSERT OR IGNORE INTO completed_demos (owner_key, game_id) VALUES (?, ?)',
+    ownerKeyFor(session.auth_mode, session.active_user_id),
+    'lesson:' + state + ':' + lesson,
   );
 }

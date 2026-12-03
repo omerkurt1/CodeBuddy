@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: './.impeccable/review/test-results',
   use: {
-    baseURL: 'http://localhost:8081',
+    baseURL: process.env.CODEBUDDY_TEST_URL ?? 'http://localhost:8081',
     channel: 'chrome',
     headless: true,
     trace: 'retain-on-failure',

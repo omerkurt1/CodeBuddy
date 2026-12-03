@@ -1,0 +1,292 @@
+import Feather from '@expo/vector-icons/Feather';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LessonIntroScreen, useReducedLessonMotion } from '../components/LessonIntro';
+import { Action, Copy } from '../components/ui';
+import { advanceDrag, answerDrag, distance, dragLesson, dragQuestion, newRace, nitroSeconds, opponents, rpm, shift, startRace, type Race } from '../data/dragRace';
+import { fonts } from '../theme';
+
+const art = {
+  background: require('../../assets/drag-race/track.webp'),
+  actor: require('../../assets/drag-race/player.webp'),
+  rival: require('../../assets/drag-race/rival.webp'),
+  nitro: require('../../assets/drag-race/nitro.webp'),
+  smoke: require('../../assets/drag-race/smoke.webp'),
+};
+const c = { page: '#101723', panel: '#1A2535', ink: '#F4F0E7', muted: '#B5C2D2', amber: '#FFC76E', aqua: '#7EF6EC', line: '#435369' };
+const dials = Array.from({ length: 17 }, (_, index) => index);
+const operators: Record<string, string> = { '+': 'Toplama', '-': 'Çıkarma', '*': 'Çarpma' };
+
+export default function DragRace() {
+  const [entered, setEntered] = useState(false);
+  if (!entered) return <LessonIntroScreen lesson={dragLesson} scene={art} worldText="Drag Yarışı"
+    nextLabel="Piste çık" backLabel="Oyunlar" enter={() => setEntered(true)} back={() => router.replace('/oyunlar')} />;
+  return <RaceCockpit />;
+}
+
+function RaceCockpit() {
+  const { width } = useWindowDimensions();
+  const [race, setRace] = useState(newRace);
+  const [round, setRound] = useState(0);
+  const [gas, setGas] = useState(false);
+  const [keyGas, setKeyGas] = useState(false);
+  const [best, setBest] = useState<number>();
+  const reduced = useReducedLessonMotion();
+  const throttle = gas || keyGas;
+  const active = race.phase !== 'ready' && race.phase !== 'finish';
+  const trackWidth = Math.min(1080, width - 20);
+  const trackHeight = Math.round(Math.max(228, Math.min(440, trackWidth * .44)));
+  const revs = rpm(race, throttle);
+  const inBand = revs >= 5700 && revs <= 7300;
+  const prompt = dragQuestion(round);
+
+  useEffect(() => {
+    if (!active) return;
+    let handle: number;
+    let last: number | undefined;
+    function tick(now: number) {
+      last ??= now;
+      if (now - last >= 27) {
+        const dt = Math.min(now - last, 80) / 1000;
+        last = now;
+        setRace((previous) => advanceDrag(previous, dt, throttle, round));
+      }
+      handle = requestAnimationFrame(tick);
+    }
+    handle = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(handle);
+  }, [active, round, throttle]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const isGas = (event: KeyboardEvent) => event.code === 'ArrowUp' || event.code === 'KeyW';
+    const down = (event: KeyboardEvent) => {
+      if (race.phase !== 'race' && race.phase !== 'countdown') return;
+      if (isGas(event)) { event.preventDefault(); setKeyGas(true); }
+      else if (!event.repeat && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
+        event.preventDefault();
+        setRace((previous) => shift(previous, event.code === 'ArrowRight' ? 1 : -1, throttle));
+      }
+    };
+    const up = (event: KeyboardEvent) => { if (isGas(event)) setKeyGas(false); };
+    const cancel = () => { setGas(false); setKeyGas(false); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', cancel);
+    };
+  }, [race.phase, throttle]);
+
+  function restart(next: number) {
+    if (race.phase === 'finish') setBest((previous) => Math.min(previous ?? Infinity, race.elapsed));
+    setGas(false);
+    setKeyGas(false);
+    setRound(next);
+    setRace(newRace());
+  }
+
+  const shownBest = race.phase === 'finish' ? Math.min(best ?? Infinity, race.elapsed) : best;
+  return (
+    <SafeAreaView style={s.page}>
+      <StatusBar style="light" />
+      <ScrollView scrollEnabled={!gas} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
+        <View style={[s.desk, { width: trackWidth }]}>
+          <View style={s.header}>
+            <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.headerIcon}>
+              <Feather name="arrow-left" size={22} color={c.ink} />
+            </Action>
+            <View style={s.titleWrap}>
+              <Copy accessibilityRole="header" style={s.title}>Drag Yarışı</Copy>
+              <Copy style={s.subtitle}>{opponents[round].name} · 402 m</Copy>
+            </View>
+            <Action accessibilityLabel="Yarışı sıfırla" onPress={() => restart(round)} style={s.headerIcon}>
+              <Feather name="rotate-ccw" size={19} color={c.ink} />
+            </Action>
+          </View>
+          <View style={[s.scene, { height: trackHeight }]} testID="drag-track">
+            <Track race={race} width={trackWidth} height={trackHeight} reduced={reduced} />
+            <View pointerEvents="none" style={s.raceHud}>
+              <View style={s.progress}>
+                <View style={s.midpoint} />
+                <View style={[s.marker, s.markerRival, { left: `${Math.min(100, race.rivalX / distance * 100)}%` }]} />
+                <View style={[s.marker, s.markerPlayer, { left: `${race.x / distance * 100}%` }]} />
+              </View>
+              <Copy style={s.clock}>{race.elapsed.toFixed(2)} sn</Copy>
+            </View>
+            {race.phase === 'ready' && <View style={s.center}>
+              <Action style={s.primary} onPress={() => setRace(startRace)}>
+                <Feather name="flag" color={c.page} size={18} /><Copy style={s.primaryLabel}>Yarışa başla</Copy>
+              </Action>
+            </View>}
+            {race.phase === 'countdown' && <View pointerEvents="none" style={s.center}>
+              <Copy style={s.countdown}>{Math.ceil(race.phaseTime)}</Copy>
+            </View>}
+            {race.phase === 'question' && <View style={s.overlay}>
+              <View accessibilityViewIsModal style={s.event}>
+                <View style={s.eventHead}>
+                  <Copy accessibilityRole="header" style={s.eventTitle}>Nitroyu aç!</Copy>
+                  <Copy style={s.seconds}>{Math.ceil(race.questionTime)} sn</Copy>
+                </View>
+                <Copy style={s.eventText}>Hızına 15 km/sa ekleyen satırı tamamla.</Copy>
+                <Copy style={s.code}>{prompt.prefix}<Copy style={s.blank}>___</Copy>{prompt.suffix}</Copy>
+                <View style={s.options}>
+                  {prompt.choices.map((choice) => <Action key={choice} style={s.option} accessibilityLabel={operators[choice] ?? choice}
+                    onPress={() => setRace((previous) => answerDrag(previous, round, choice))}>
+                    <Copy style={s.primaryLabel}>{choice}</Copy>
+                  </Action>)}
+                </View>
+              </View>
+            </View>}
+            {race.phase === 'finish' && <View style={s.overlay}>
+              <View style={s.event}>
+                <Copy accessibilityRole="header" style={s.eventTitle}>{race.won ? 'Yarışı kazandın!' : 'Yarış bitti'}</Copy>
+                <Copy style={s.eventText}>{race.elapsed.toFixed(2)} sn · En iyi {shownBest?.toFixed(2)} sn</Copy>
+                <View style={s.options}>
+                  <Action style={s.option} onPress={() => restart(round)}><Copy style={s.primaryLabel}>Tekrar yarış</Copy></Action>
+                  <Action style={s.option} onPress={() => restart((round + 1) % opponents.length)}><Copy style={s.primaryLabel}>Sonraki rakip</Copy></Action>
+                </View>
+              </View>
+            </View>}
+          </View>
+          <View style={s.cockpit}>
+            <View style={s.pedalColumn}>
+              <Action accessibilityLabel="Gaz pedalı" accessibilityValue={{ text: throttle ? 'Basılı' : 'Bırakıldı' }}
+                disabled={race.phase === 'ready' || race.phase === 'finish'} style={[s.pedal, throttle && s.pedalDown]}
+                onPressIn={() => setGas(true)} onPressOut={() => setGas(false)}>
+                <View style={s.grips}><View style={s.grip} /><View style={s.grip} /><View style={s.grip} /></View>
+                <Copy style={s.controlText}>GAZ</Copy>
+              </Action>
+            </View>
+            <View style={s.instrument}>
+              <View style={s.gauge} accessibilityLabel={`${revs} devir`}>
+                {dials.map((tick) => <View key={tick} style={[s.tickTurn, { transform: [{ rotate: `${-126 + tick * 15.75}deg` }] }]}>
+                  <View style={[s.tick, tick >= 12 && tick <= 14 ? s.tickGood : tick >= 15 ? s.tickRed : undefined]} />
+                </View>)}
+                <View style={[s.needleTurn, { transform: [{ rotate: `${-126 + revs / 8000 * 252}deg` }] }]}>
+                  <View style={s.needle} />
+                </View>
+                <View style={s.reading}>
+                  <Copy testID="drag-speed" style={s.speed}>{Math.round(race.speed)}</Copy>
+                  <Copy style={s.unit}>km/sa</Copy>
+                </View>
+              </View>
+              <Copy style={s.rev} testID="drag-rpm">{revs} dev/dk</Copy>
+            </View>
+            <View style={s.gearColumn}>
+              <Action accessibilityLabel="Vites yükselt" disabled={race.phase !== 'race' || race.gear === 5}
+                style={[s.gearButton, inBand && s.shiftReady]} onPress={() => setRace((previous) => shift(previous, 1, throttle))}>
+                <Feather name="plus" size={19} color={c.ink} />
+              </Action>
+              <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>
+              <Action accessibilityLabel="Vites düşür" disabled={race.phase !== 'race' || race.gear === 1}
+                style={s.gearButton} onPress={() => setRace((previous) => shift(previous, -1, throttle))}>
+                <Feather name="minus" size={19} color={c.ink} />
+              </Action>
+            </View>
+          </View>
+          <Copy accessibilityLiveRegion="polite" style={[s.hint, race.nitro > 0 && s.nitroText]}>
+            {race.messageTime > 0 ? race.message : race.phase === 'race' && inBand && race.gear < 5 ? 'Şimdi vites yükselt.'
+              : Platform.OS === 'web' ? 'Gazı basılı tut. ↑ gaz, ← ve → vites.' : 'Gaza basılı tut. Devir yeşile gelince vites yükselt.'}
+          </Copy>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Track({ race, width, height, reduced }: { race: Race; width: number; height: number; reduced: boolean }) {
+  const tile = Math.max(width, height * 1.76);
+  const carWidth = Math.min(width * .43, height * .75);
+  const carX = width * .53 - carWidth / 2;
+  const rivalX = Math.max(-carWidth * .55, Math.min(width - carWidth * .5, carX + (race.rivalX - race.x) * width / 94));
+  const offset = reduced ? 0 : (race.sceneX * width * .014) % tile;
+  const nitro = race.nitro > 0;
+  const flicker = reduced ? 1 : .86 + .14 * Math.sin(race.nitro * 48);
+  return <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    {[0, 1].map((index) => <Image key={index} accessible={false} source={art.background} contentFit="fill"
+      style={{ position: 'absolute', top: 0, left: index * tile - offset, width: tile + 1, height }} />)}
+    <View style={s.trackShade} />
+    {race.x > 0 && (race.x < 12 || race.x > distance - 21) && <View style={[s.finishStripe, {
+      left: race.x < 12 ? width * .54 - race.x * width * .014 : width * .54 + (distance - race.x) * width * .014,
+    }]} />}
+    <Image source={art.rival} accessible={false} contentFit="contain"
+      style={{ position: 'absolute', width: carWidth * .89, height: carWidth * .36, left: rivalX, bottom: height * .405 }} />
+    {race.speed > 18 && !reduced && <Image source={art.smoke} accessible={false} contentFit="contain" tintColor="#9CB3C8"
+      style={{ position: 'absolute', width: carWidth * .34, height: carWidth * .15, left: carX - carWidth * .24, bottom: height * .25,
+        opacity: .25, transform: [{ translateX: -((race.x * 12) % 17) }] }} />}
+    {nitro && <Image testID="nitro-flame" source={art.nitro} accessible={false} contentFit="contain" tintColor="#58F6FF"
+      style={{ position: 'absolute', width: carWidth * .65, height: carWidth * .2, left: carX - carWidth * .59, bottom: height * .252,
+        opacity: flicker * Math.min(1, .5 + race.nitro / nitroSeconds), transform: [{ scaleX: flicker }] }} />}
+    <Image source={art.actor} accessible={false} contentFit="contain"
+      style={{ position: 'absolute', width: carWidth, height: carWidth * .382, left: carX, bottom: height * .244 }} />
+    {nitro && <View style={s.nitroWash} />}
+  </View>;
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: c.page },
+  scroll: { alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9 },
+  desk: { gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  headerIcon: { width: 46, borderRadius: 12, alignItems: 'center', backgroundColor: c.panel },
+  titleWrap: { flex: 1 },
+  title: { color: c.ink, fontFamily: fonts.black, fontSize: 27, lineHeight: 32, letterSpacing: -.5 },
+  subtitle: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 13 },
+  scene: { borderRadius: 15, backgroundColor: c.panel, overflow: 'hidden' },
+  trackShade: { ...StyleSheet.absoluteFill, backgroundColor: '#121E2B2C' },
+  finishStripe: { position: 'absolute', top: '51%', bottom: '25%', width: 5, backgroundColor: c.ink },
+  nitroWash: { ...StyleSheet.absoluteFill, backgroundColor: '#28D4E221', borderWidth: 2, borderColor: '#5AE5EF9C' },
+  raceHud: { position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', gap: 10, alignItems: 'center' },
+  progress: { height: 19, backgroundColor: '#111C2CE5', flex: 1, borderRadius: 7, paddingHorizontal: 4 },
+  midpoint: { position: 'absolute', left: '50%', top: 3, bottom: 3, width: 1, backgroundColor: c.muted },
+  marker: { position: 'absolute', width: 10, height: 4, marginLeft: -4, borderRadius: 2 },
+  markerRival: { top: 4, backgroundColor: c.aqua },
+  markerPlayer: { bottom: 4, backgroundColor: c.amber },
+  clock: { backgroundColor: '#111C2CE5', color: c.ink, fontFamily: fonts.black, fontVariant: ['tabular-nums'], paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8, overflow: 'hidden' },
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, backgroundColor: c.amber, borderRadius: 9 },
+  primaryLabel: { fontFamily: fonts.black, color: c.page, fontSize: 15 },
+  countdown: { color: c.amber, fontFamily: fonts.black, fontSize: 56, textShadowColor: '#111721', textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 12 },
+  overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#111A27A8', justifyContent: 'center', alignItems: 'center', padding: 10 },
+  event: { width: '100%', maxWidth: 362, gap: 7, borderWidth: 1, borderColor: c.aqua, backgroundColor: c.panel, borderRadius: 14, padding: 12 },
+  eventHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  eventTitle: { color: c.aqua, fontFamily: fonts.black, fontSize: 24 },
+  seconds: { color: c.amber, fontFamily: fonts.black, fontVariant: ['tabular-nums'] },
+  eventText: { color: c.ink, fontSize: 15 },
+  code: { color: c.ink, backgroundColor: c.page, borderRadius: 7, padding: 8, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
+  blank: { color: c.aqua },
+  options: { flexDirection: 'row', gap: 6 },
+  option: { flex: 1, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: c.amber },
+  cockpit: { backgroundColor: c.panel, borderRadius: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 9, gap: 5 },
+  pedalColumn: { flex: 1, alignItems: 'center' },
+  pedal: { height: 110, width: '86%', maxWidth: 133, borderRadius: 13, borderWidth: 2, borderColor: c.line, backgroundColor: '#263852', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  pedalDown: { backgroundColor: '#1A655C', borderColor: c.aqua },
+  grips: { gap: 4, width: '56%' },
+  grip: { height: 3, backgroundColor: c.muted, borderRadius: 2 },
+  controlText: { color: c.ink, fontFamily: fonts.black, fontSize: 17 },
+  instrument: { alignItems: 'center' },
+  gauge: { height: 121, width: 121, borderRadius: 61, backgroundColor: c.page, borderColor: c.line, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  tickTurn: { position: 'absolute', width: 112, height: 112, alignItems: 'center' },
+  tick: { height: 8, width: 2, borderRadius: 1, backgroundColor: '#AAB7C6' },
+  tickGood: { backgroundColor: c.aqua, width: 3, height: 10 },
+  tickRed: { backgroundColor: '#FF8C71', width: 3, height: 10 },
+  needleTurn: { position: 'absolute', width: 94, height: 94, alignItems: 'center' },
+  needle: { height: 18, width: 3, borderRadius: 2, backgroundColor: c.amber },
+  reading: { alignItems: 'center', justifyContent: 'center' },
+  speed: { color: c.ink, fontFamily: fonts.black, fontVariant: ['tabular-nums'], fontSize: 34, lineHeight: 39 },
+  unit: { color: c.muted, fontSize: 12 },
+  rev: { color: c.muted, fontFamily: fonts.extraBold, fontVariant: ['tabular-nums'], fontSize: 12, marginTop: 3 },
+  gearColumn: { flex: 1, alignItems: 'center', gap: 3 },
+  gearButton: { width: '75%', maxWidth: 91, minHeight: 43, backgroundColor: '#33445B', borderRadius: 9, borderWidth: 1, borderColor: c.line, alignItems: 'center' },
+  shiftReady: { backgroundColor: '#1A655C', borderColor: c.aqua },
+  gear: { color: c.ink, fontFamily: fonts.black, fontSize: 15 },
+  hint: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 14, textAlign: 'center' },
+  nitroText: { color: c.aqua },
+});

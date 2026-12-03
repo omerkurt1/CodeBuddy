@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
+import { Image as GameArtwork } from 'expo-image';
 import { router } from 'expo-router';
 import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Copy, ErrorMessage, Wordmark } from '../components/ui';
+import { LessonTrack } from '../components/LessonTrack';
 import {
   findGame,
   games,
   type DifficultyLevel,
   type ProgrammingLanguage,
 } from '../data/games';
+import { DANCE_GAME_ID, FARM_GAME_ID, LAUNCH_GAME_ID, PIZZA_GAME_ID, SUSHI_GAME_ID, TREASURE_GAME_ID } from '../data/storage';
 import { useSession } from '../SessionProvider';
 import { colors, fonts } from '../theme';
 
@@ -30,6 +33,12 @@ export default function LibraryScreen() {
   const [error, setError] = useState('');
   const { session, logout } = useSession();
 
+  const treasureCompleted = session.completed_game_ids.includes(TREASURE_GAME_ID);
+  const launchCompleted = session.completed_game_ids.includes(LAUNCH_GAME_ID);
+  const farmCompleted = session.completed_game_ids.includes(FARM_GAME_ID);
+  const danceCompleted = session.completed_game_ids.includes(DANCE_GAME_ID);
+  const kitchenCompleted = [PIZZA_GAME_ID, SUSHI_GAME_ID]
+    .filter((id) => session.completed_game_ids.includes(id)).length;
   const lastGame = findGame(session.last_game_id ?? undefined);
   const columns = width >= 900 ? 3 : width >= 560 ? 2 : 1;
   const cardWidth = contentWidth > 0 ? (contentWidth - 18 * (columns - 1)) / columns : 0;
@@ -105,6 +114,136 @@ export default function LibraryScreen() {
             </Copy>
           </View>
 
+          <LessonTrack />
+          <Copy accessibilityRole="header" style={styles.cardTitle}>Oyun Alanı</Copy>
+          <Action accessibilityLabel="Mahalle Kargo’yu oyna" onPress={() => router.push('/mahalle-kargo')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/cargo/town.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Mahalle Kargo</Copy>
+              <Copy style={styles.cardDesc}>Python kodunla kuryeye yol göster. Her turda koliler ve teslimat sırası değişir.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="Sera Nöbeti’ni oyna" onPress={() => router.push('/sera-nobeti')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/greenhouse/cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Sera Nöbeti</Copy>
+              <Copy style={styles.cardDesc}>Python’la sulamayı planla. Bitkileri büyüt, üç güne su yetiştir.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="Oda Atölyesi’ni oyna" onPress={() => router.push('/oda-atolyesi')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/playground/room.webp')} contentFit="cover" style={[styles.featuredImage, { backgroundColor: '#C0CDEB' }]} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Oda Atölyesi</Copy>
+              <Copy style={styles.cardDesc}>Sipariş listesini Python’la oku, mobilyaları sırayla yerleştir.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="Ray Koşusu’nu oyna" onPress={() => router.push('/ray-kosusu')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/playground/rails.webp')} contentFit="cover" style={[styles.featuredImage, { backgroundColor: '#A6C7EE' }]} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Ray Koşusu</Copy>
+              <Copy style={styles.cardDesc}>Raylarda koş, vagonlardan sıyrıl. Üç parkur sonra makası aç.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="Çek Bırak Golf’ü oyna" onPress={() => router.push('/cek-birak-golf')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/golf/gate.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Çek Bırak Golf</Copy>
+              <Copy style={styles.cardDesc}>Topu çekip bırak, üç sahayı mümkün olan en az vuruşla bitir.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="Drag Yarışı’nı oyna" onPress={() => router.push('/drag-yarisi')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/drag-race/player.webp')} contentFit="contain" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Drag Yarışı</Copy>
+              <Copy style={styles.cardDesc}>Gaza bas, doğru devirde vites değiştir, pistin ortasında nitroyu aç.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="İz Arenası’nı oyna" onPress={() => router.push('/iz-arenasi')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/iz-arena/player.webp')} contentFit="contain" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>İz Arenası</Copy>
+              <Copy style={styles.cardDesc}>Işık izi bırak, rakiplerinin önünü kes. Son kalan motor kazanır.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="Bulut Parkuru’nu oyna" onPress={() => router.push('/bulut-parkuru')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/bulut-parkuru/cover.webp')} contentFit="contain" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Bulut Parkuru</Copy>
+              <Copy style={styles.cardDesc}>Ördeği zıplat, engelleri aş ve yıldızları topla.</Copy>
+            </View>
+            <Feather name="arrow-right" size={21} color={colors.teal} />
+          </Action>
+          {([
+            ['/iki-kisilik-dart', 'İki Kişilik Dart', 'Arkadaşınla sırayla at, üç turda en yüksek puanı topla.', require('../../assets/arcade/dartboard.webp')],
+            ['/basket-atma', 'Basket Atma', 'Topu kaydırarak at. Beş denemede kaç basket atarsın?', require('../../assets/arcade/basketball.webp')],
+          ] as const).map(([route, title, description, image]) => (
+            <Action key={route} accessibilityLabel={title + ' oyna'} onPress={() => router.push(route)} style={styles.featured}>
+              <GameArtwork source={image} contentFit="contain" style={styles.featuredImage} accessible={false} />
+              <View style={styles.featuredBody}>
+                <Copy style={styles.cardTitle}>{title}</Copy>
+                <Copy style={styles.cardDesc}>{description}</Copy>
+              </View>
+              <Feather name="arrow-right" size={21} color={colors.teal} />
+            </Action>
+          ))}
+          <Copy accessibilityRole="header" style={styles.cardTitle}>Serbest demolar</Copy>
+          <Action
+            accessibilityLabel={treasureCompleted ? "Hazine Avcısı, tamamlandı. Tekrar oyna" : "Hazine Avcısı’nı oyna"}
+            onPress={() => router.push('/hazine-avcisi')}
+            style={styles.featured}
+          >
+            <GameArtwork source={require('../../assets/arcade/chest.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Hazine Avcısı</Copy>
+              <Copy style={styles.cardDesc}>Kancayı tam zamanında fırlat, altınları ve sandıkları yüzeye çek.</Copy>
+            </View>
+            <Feather name={treasureCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel="Kod Mutfağı’nı oyna" onPress={() => router.push('/kod-mutfagi')} style={styles.featured}>
+            <View style={[styles.featuredImage, styles.kitchenThumbnail]}>
+              <GameArtwork source={require('../../assets/kitchen/pizza-4.webp')} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
+            </View>
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Kod Mutfağı</Copy>
+              <Copy style={styles.cardDesc}>Python tariflerini düzelt. Pizza ve sushi siparişlerini hazırla.</Copy>
+            </View>
+            <Copy style={styles.kitchenProgress}>{kitchenCompleted}/2</Copy>
+            <Feather name={kitchenCompleted === 2 ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel={danceCompleted ? 'Dans Kombosu, tamamlandı. Tekrar oyna' : 'Dans Kombosu’nu oyna'}
+            onPress={() => router.push('/dans-kombosu')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/dance/xbot-cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Dans Kombosu</Copy>
+              <Copy style={styles.cardDesc}>Kartları sırala, X Bot sekiz vuruşluk koreografini oynasın.</Copy>
+            </View>
+            <Feather name={danceCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel={launchCompleted ? 'Kalkış İzni, tamamlandı. Tekrar oyna' : 'Kalkış İzni’ni oyna'}
+            onPress={() => router.push('/kalkis-izni')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/launch/cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Kalkış İzni</Copy>
+              <Copy style={styles.cardDesc}>Python koşulunu düzelt, Finn’in uzay gemisini yörüngeye çıkar.</Copy>
+            </View>
+            <Feather name={launchCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
+          </Action>
+          <Action accessibilityLabel={farmCompleted ? 'Hayvan Çiftliği, tamamlandı. Tekrar oyna' : 'Hayvan Çiftliği’ni oyna'}
+            onPress={() => router.push('/hayvan-ciftligi')} style={styles.featured}>
+            <GameArtwork source={require('../../assets/farm/cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
+            <View style={styles.featuredBody}>
+              <Copy style={styles.cardTitle}>Hayvan Çiftliği</Copy>
+              <Copy style={styles.cardDesc}>Python kodunu düzelt, çiftliğin sabah bakımını tamamla.</Copy>
+            </View>
+            <Feather name={farmCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
+          </Action>
           <View style={styles.filtersBlock}>
             <View style={styles.filterGroup}>
               <Copy style={styles.filterGroupLabel}>Dil</Copy>
@@ -268,6 +407,22 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.black, fontSize: 32, lineHeight: 40, letterSpacing: -0.8, color: colors.ink },
   wideTitle: { fontSize: 40, lineHeight: 48 },
   subtitle: { color: colors.muted, fontSize: 16, lineHeight: 24 },
+  featured: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    overflow: 'hidden',
+    paddingRight: 12,
+    marginBottom: 21,
+  },
+  featuredImage: { width: 84, minHeight: 86, alignSelf: 'stretch' },
+  kitchenThumbnail: { backgroundColor: "#6d2828" },
+  kitchenProgress: { fontFamily: fonts.bold, color: colors.teal },
+  featuredBody: { flex: 1, paddingVertical: 10 },
   filtersBlock: { gap: 12, marginBottom: 20 },
   filterGroup: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   filterGroupLabel: { fontFamily: fonts.extraBold, fontSize: 14, color: colors.ink, minWidth: 68 },

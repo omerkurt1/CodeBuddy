@@ -66,6 +66,22 @@ export default function RootLayout() {
           <Stack.Screen name="karsilama" options={{ title: 'CodeBuddy — Başlangıç Seçimi' }} />
           <Stack.Screen name="oyunlar" options={{ title: 'CodeBuddy — Demo Oyunlar' }} />
           <Stack.Screen name="oyun/[id]" options={{ title: 'CodeBuddy — Oyun Örneği' }} />
+          <Stack.Screen name="hazine-avcisi" options={{ title: 'CodeBuddy | Hazine Avcısı' }} />
+          <Stack.Screen name="kod-mutfagi" options={{ title: 'CodeBuddy | Kod Mutfağı' }} />
+          <Stack.Screen name="dans-kombosu" options={{ title: 'CodeBuddy | Dans Kombosu' }} />
+          <Stack.Screen name="sera-nobeti" options={{ title: 'CodeBuddy | Sera Nöbeti' }} />
+          <Stack.Screen name="oda-atolyesi" options={{ title: 'CodeBuddy | Oda Atölyesi' }} />
+          <Stack.Screen name="ray-kosusu" options={{ title: 'CodeBuddy | Ray Koşusu' }} />
+          <Stack.Screen name="cek-birak-golf" options={{ title: 'CodeBuddy | Çek Bırak Golf' }} />
+          <Stack.Screen name="drag-yarisi" options={{ title: 'CodeBuddy | Drag Yarışı' }} />
+          <Stack.Screen name="iz-arenasi" options={{ title: 'CodeBuddy | İz Arenası' }} />
+          <Stack.Screen name="bulut-parkuru" options={{ title: 'CodeBuddy | Bulut Parkuru' }} />
+          <Stack.Screen name="iki-kisilik-dart" options={{ title: 'CodeBuddy | İki Kişilik Dart' }} />
+          <Stack.Screen name="basket-atma" options={{ title: 'CodeBuddy | Basket Atma' }} />
+          <Stack.Screen name="mahalle-kargo" options={{ title: 'CodeBuddy | Mahalle Kargo' }} />
+          <Stack.Screen name="kalkis-izni" options={{ title: 'CodeBuddy | Kalkış İzni' }} />
+          <Stack.Screen name="hayvan-ciftligi" options={{ title: 'CodeBuddy | Hayvan Çiftliği' }} />
+          <Stack.Screen name="python-dersi/[id]" options={{ title: 'CodeBuddy | Python dersi' }} />
           <Stack.Screen name="yardim" options={{ title: 'CodeBuddy — Nasıl keşfederim?' }} />
         </Stack>
       </LocalSessionProvider>

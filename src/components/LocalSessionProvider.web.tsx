@@ -1,10 +1,10 @@
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { StyleSheet, View } from 'react-native';
-import { SessionProvider } from '../SessionProvider';
+import { SessionProvider, TemporaryGuestSessionProvider } from '../SessionProvider';
 import { initializeDatabase } from '../data/storage';
 import { colors, fonts } from '../theme';
-import { Copy, LoadingScreen, PrimaryButton, Wordmark } from './ui';
+import { Action, Copy, LoadingScreen, PrimaryButton, Wordmark } from './ui';
 
 type Startup = {
   database: Promise<SQLiteDatabase>;
@@ -73,6 +73,7 @@ export function LocalSessionProvider({ children }: PropsWithChildren) {
   const [database, setDatabase] = useState<SQLiteDatabase>();
   const [blocked, setBlocked] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [temporary, setTemporary] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -86,6 +87,16 @@ export function LocalSessionProvider({ children }: PropsWithChildren) {
     return () => { active = false; };
   }, []);
 
+  if (temporary) {
+    return (
+      <TemporaryGuestSessionProvider>
+        <View style={styles.temporaryPage}>
+          <Copy style={styles.temporaryNotice}>Geçici oturum. İlerlemen bu sekmede kalır.</Copy>
+          <View style={styles.temporaryPage}>{children}</View>
+        </View>
+      </TemporaryGuestSessionProvider>
+    );
+  }
   if (database) return <SessionProvider database={database}>{children}</SessionProvider>;
   if (!blocked && !failed) return <LoadingScreen />;
 
@@ -93,12 +104,16 @@ export function LocalSessionProvider({ children }: PropsWithChildren) {
     <View style={styles.page}>
       <Wordmark />
       <Copy accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>
-        {failed ? 'Yerel kayıt açılamadı.' : 'CodeBuddy başka bir sekmede açık.'}
+        Yerel kayıt şu an kullanılamıyor.
       </Copy>
       <Copy style={styles.description}>
-        {failed ? 'Sayfayı yenileyip tekrar deneyebilirsin.' : 'Diğer CodeBuddy sekmesini kapattığında burası kendiliğinden açılır.'}
+        {failed ? 'Sayfayı yenileyip kaydı tekrar açmayı deneyebilirsin.' : 'Kayıt açıldığında sayfa kendiliğinden devam eder.'}
+        {' '}İstersen bu arada geçici olarak oynayabilirsin.
       </Copy>
-      {failed && <PrimaryButton label="Sayfayı yenile" onPress={() => window.location.reload()} />}
+      <PrimaryButton label="Geçici olarak oyna" onPress={() => setTemporary(true)} />
+      <Action onPress={() => window.location.reload()}>
+        <Copy style={styles.retryText}>Kaydı yeniden dene</Copy>
+      </Action>
     </View>
   );
 }
@@ -106,5 +121,8 @@ export function LocalSessionProvider({ children }: PropsWithChildren) {
 const styles = StyleSheet.create({
   page: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colors.sand },
   title: { fontFamily: fonts.black, fontSize: 24, lineHeight: 32, textAlign: 'center' },
+  temporaryPage: { flex: 1 },
+  temporaryNotice: { backgroundColor: colors.teal, color: colors.white, textAlign: 'center', paddingVertical: 5, paddingHorizontal: 12, fontSize: 14 },
+  retryText: { color: colors.teal, fontFamily: fonts.extraBold },
   description: { maxWidth: 360, color: colors.muted, textAlign: 'center' },
 });

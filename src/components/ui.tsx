@@ -20,10 +20,11 @@ export function Copy({ style, ...props }: TextProps) {
 
 type ActionProps = Omit<PressableProps, 'style' | 'children'> & {
   style?: StyleProp<ViewStyle>;
+  focusColor?: string;
   children: ReactNode;
 };
 
-export function Action({ children, style, disabled, ...props }: ActionProps) {
+export function Action({ children, style, focusColor, disabled, ...props }: ActionProps) {
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
 
@@ -42,7 +43,7 @@ export function Action({ children, style, disabled, ...props }: ActionProps) {
         style,
         hovered && styles.hovered,
         pressed && styles.pressed,
-        focused && Platform.OS === 'web' && styles.focused,
+        focused && Platform.OS === 'web' && [styles.focused, { outlineColor: focusColor ?? colors.focus }],
         disabled && styles.disabled,
       ]}
     >
@@ -100,7 +101,7 @@ const styles = StyleSheet.create({
   hovered: { opacity: 0.88 },
   pressed: { opacity: 0.72 },
   disabled: { opacity: 0.55 },
-  focused: { outlineColor: colors.focus, outlineWidth: 3, outlineStyle: 'solid', outlineOffset: 3 },
+  focused: { outlineWidth: 3, outlineStyle: 'solid', outlineOffset: 3 },
   primary: {
     minHeight: 54,
     borderRadius: 14,

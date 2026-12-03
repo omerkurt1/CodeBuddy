@@ -1,0 +1,5 @@
+[
+  { "id": "green", "name": "Bahçe Açılışı", "start": [4, 7.7], "hole": [4, 2.4], "walls": [] },
+  { "id": "bank", "name": "Taşlı Viraj", "start": [3, 7.8], "hole": [5, 2.2], "walls": [[2.45, 4.35, 5.55, 4.75]] },
+  { "id": "gate", "name": "Orman Geçidi", "start": [2.7, 8.75], "hole": [3.95, 1.45], "walls": [[0.62, 4.6, 3.14, 5.02], [4.22, 4.6, 5.12, 5.02]] }
+]

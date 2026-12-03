@@ -28,7 +28,7 @@ npm run web -- --port 8081
 
 [Kod Ormanı girişini](http://localhost:8081/giris) aç. **Deneme bilgilerini doldur** düğmesi örnek alanları doldurur. **Oyuna gir** veya **Misafir olarak oyna** seçildiğinde form kapanır. Yavru kapibara ok taşlarına basarak dereyi geçer ve annesine sarılır. Ardından oyun listesi açılır.
 
-Bu prototip oturum ve oyun ilerlemesini SQLite ile cihazda saklar. Giriş için deneme hesabını kullan. Tarayıcıda ikinci bir CodeBuddy sekmesi açarsan ilk sekme kapanana kadar bekleme ekranı görürsün.
+Bu prototip oturum ve oyun ilerlemesini SQLite ile cihazda saklar. Giriş için deneme hesabını kullan. Tarayıcı yerel kaydı açamazsa geçici olarak oynayabilirsin. İlerlemen yalnızca açık sekmede kalır.
 
 ```sh
 npm run typecheck
@@ -39,6 +39,89 @@ npm run test:e2e
 
 Tarayıcı testleri için Chrome kurulu olmalı ve Expo sunucusu 8081 numaralı portta çalışmalı. Testler girişten oyun listesine geçişi, animasyonda hareket azaltma ayarını ve iki sekme arasında SQLite kaydının korunduğunu denetler.
 
+## Python öğrenme rotası
+
+**Oyunlar → Python öğrenme rotası** bölümünde yedi ders var. Her ders kendi Buddy anlatımıyla açılır. Görevi tamamlamak için anlatımı izlemek yeterli değildir. Anlatım ve görev durumu ayrı kaydedilir. Aynı oyunun önceki görevlerine **Serbest demolar** bölümünden ulaşılabilir.
+
+Ders sırası ilk kod ve çağrılar, değişkenler, tür dönüşümü, koşullar, döngüler, listeler ve fonksiyonlar şeklindedir. Müfredat için [Bro Code Python kursu](https://www.youtube.com/watch?v=ix9cRaBkVe0) referans alındı.
+
+- Tilki, kalkış ve dans dersleri, ilgili oyunun Lezer tabanlı ayrıştırıcısını kullanır. Kalkış dersi pil sınırının iki yanını test eder. Dans dersi yanlış tekrarları da sahneye aktarır.
+- Yem ve mutfak dersleri, Lezer sözdizimi ağacını yorumlar. Desteklenen alt küme değişken ataması, sınırlı tam sayı ve metin işlemleri, düz listeler, bir girdili `input()`, temel `int()`, pozisyonel parametreli `def` ve `return` ile dersin sahne komutudur. Tam Python çalışma ortamı sunulmaz. Çağrı derinliği, adımlar ve veri boyutu sınırlıdır. Dosya, modül ve ağ erişimi yoktur.
+- Yeni bir ders eklemek için kimliğini `src/data/lessonIds.ts` dosyasına, anlatımı ve girdi/çıktı örneklerini `src/data/lessons.ts` dosyasına ekle. Yeni Python yapıları için dil davranışını ve sınırlarını test et.
+- Tarayıcı testinde varsayılan adresi değiştirmek için `CODEBUDDY_TEST_URL` ortam değişkenini ayarla.
+
+## Hazine Avcısı
+
+Tilkinin salınan kancasını doğru anda gönderip altınları ve sandıkları yüzeye çek. Turda beş atış var. Son atıştan sonra gelen Python sorusunu doğru cevaplarsan bir hak daha kazanırsın. Normal oyunda 80 puana ulaşınca, öğrenme rotasında ise bonus hakkını kullanınca ilerleme SQLite’a kaydedilir.
+
+Tilki [Vuena Cute Pets & Wildlife ücretsiz paketinden](https://vuena.itch.io/blocky-pets-free), mağara girişi [Kenney Modular Cave Kit](https://kenney.nl/assets/modular-cave-kit), kaya ve sandık [Kenney Pirate Kit](https://kenney.nl/assets/pirate-kit), altın [Yughues / Nobiax Free LowPoly Golds](https://opengameart.org/content/free-lowpoly-golds) paketinden. Bunlar CC0 lisanslı. Yer altı dokusu [Poly Haven Cracked Red Ground](https://polyhaven.com/a/cracked_red_ground) kaynağından uyarlanmış.
+
+## İki Kişilik Dart ve Basket Atma
+
+Dartta iki kişi aynı cihazda sırayla üçer ok atar. İkinci atışındaki Python sorusunu doğru yanıtlayan oyuncu 10 puan kazanır. Basket Atma tek kişilik. Topu sürükleyerek ya da yön ve güç düğmeleriyle atabilirsin. Üçüncü atıştan sonra doğru Python cevabı altıncı atışı açar.
+
+Dart tahtası [Satyaki Mandal / Poly Haven Dartboard](https://polyhaven.com/a/dartboard), pota ve file [Armory_3D Basket ball and hoop](https://poly.pizza/m/i3LLacyQP4), top [Innerscene Basketball](https://www.innerscene.com/tools/library/3d-parts/basketball-3c93d030) kaynaklarından. Üçü de CC0 lisanslı. Spor ve mağara görselleri kaynak modellerden WebP olarak işlendi. Kareleri yeniden üretmek için kaynak dosyaları aynı klasöre koyup bpy 4.3, Pillow ve 7z okuyabilen tar kurulu ortamda çalıştır.
+
+    python tools/arcade/render.py <kaynak-klasoru>
+
+## Kod Mutfağı
+
+Oyunlar listesinden **Kod Mutfağı** kartını aç. **Pizza Restoranı**'nda fonksiyon çağrısındaki eksik parantezi düzelt. Pizzayı kutulayınca **Sushi Tezgâhı** açılır. İkinci bölümde `for` satırındaki iki noktayı ve somon ekleyen satırın girintisini düzelt.
+
+Python sözdizimi cihazda ayrıştırılır. Yalnızca tarif komutları ve sınırlı `range` döngüleri tezgâhta çalışır. Bölüm tamamlandığında ilerleme mevcut SQLite oturumuna kaydedilir.
+
+| Kullanılan varlık | Kaynak | Kullanım koşulları |
+| --- | --- | --- |
+| Pizza, fırın ve tezgâh eşyaları | [Pizza Cafe, Voloshka](https://viravoloshyn.itch.io/low-poly-cafe-asset) | Kişisel ve ticari projelerde ücretsiz kullanım. |
+| Peynir parçaları | [KayKit Restaurant Bits, Kay Lousberg](https://kaylousberg.itch.io/restaurant-bits) | CC0. |
+| Kapalı pizza kutusu | [Cozy Pizza Shop Kit ücretsiz örneği, Lumenverse Games](https://lumenversegames.itch.io/cozy-pizza-shop-kit-free) | Uygulama içinde kullanıma izin verilir. Kaynak varlık dosyalarının yeniden dağıtımı kısıtlıdır. |
+| Panda, malzemeler ve sushi eşyaları | [Sushi Restaurant Kit, Quaternius](https://quaternius.com/packs/sushirestaurantkit.html) | CC0. |
+
+Tezgâhlar, malzemeler ve panda animasyonları WebP kareleri olarak gelir. `bpy==4.3.0`, `numpy<2` ve `Pillow` kurulu Python 3.11 ortamında, kaynak ZIP dosyalarını içeren klasörü vererek kareleri yenileyebilirsin.
+
+```sh
+python -B tools/kitchen/render.py --sources <kaynak-klasoru>
+```
+
+## Dans Kombosu
+
+Dört boş yuvayı hareket kartlarıyla doldurup sekiz vuruşluk koreografini oluştur. Kartları sürükleyebilir veya karta ve yuvaya dokunabilirsin. **Dansı oynat** dediğinde X Bot seçtiğin sırayı takip eder. Gösteri bitince ilerleme SQLite’a kaydedilir.
+
+- X Bot, [Adobe Mixamo](https://www.mixamo.com/) karakteri. Oyunda karakterin Blender’da renklendirilip WebP’ye dönüştürülmüş kareleri kullanılır. Kullanım bilgileri [Adobe Mixamo SSS](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) sayfasında.
+- Giriş, ayak oyunu ve final [Carnegie Mellon Graphics Lab, Subject 85](https://mocap.cs.cmu.edu/search.php?subjectnumber=85) oturumunun 03, 04 ve 10 numaralı kayıtlarından uyarlandı. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- Önceki prototipin arşiv sahnesindeki modeller [Vuena Blocky Characters](https://vuena.itch.io/blocky-characters-free-sample) (CC0) ve [Joshua Burke, Robot Boy](https://sketchfab.com/3d-models/ddr-inspired-robot-boy-animated-b64532fa5544443aab20a849a8eaa0c5) (CC BY 4.0) kaynaklarından, yan adım CMU Subject 05 / Trial 11 kaydından.
+
+Sahneyi yeniden üretmek için CMU’dan `85.asf`, `85_03.amc`, `85_04.amc` ve `85_10.amc` dosyalarını aynı klasöre indir. Blender Python ortamında çalıştır.
+
+```sh
+python -B tools/dance/breakdance.py --xbot "X Bot.fbx" --capture <kaynak-klasoru>
+```
+
+## Kalkış İzni
+
+**Oyunlar → Kalkış İzni** kartını aç. `kontrol.py` dosyasındaki koşulu düzelt. Python ayrıştırıcısı dört pil seviyesini denetler, seçtiğin seviyenin sonucu kontrol odasında veya hangarda oynar. Dört sonuç doğruysa ilerleme SQLite'a kaydedilir.
+
+Finn ve gemisi [Quaternius Ultimate Space Kit](https://quaternius.com/packs/ultimatespacekit.html), bilgisayar, pencere, kapı ve fan [Modular Sci-Fi MegaKit Standard](https://quaternius.com/packs/modularscifimegakit.html) paketinden. İki paket de CC0. Model kaynakları Blender'da işlenerek WebP sahnelerine dönüştürüldü.
+
+Kaynak ZIP dosyalarını aynı klasöre koyup `bpy==4.3.0`, `numpy<2` ve `Pillow` kurulu Python 3.11 ortamıyla çalıştır.
+
+```sh
+python -B tools/launch/render.py --sources <kaynak-klasoru>
+```
+
+## Hayvan Çiftliği
+
+**Oyunlar → Hayvan Çiftliği** kartından aç. `ciftlik.py` içindeki koyun çağrısını düzelt. Tavuk ve civciv, koyun, inek ve ördek sahnede sırayla hareket eder. Tamamlanan görev mevcut SQLite oturumunda saklanır.
+
+- Tavuk, civciv, koyun ve ağaçlar [Quaternius Cube World Kit](https://quaternius.com/packs/cubeworldkit.html), inek [LowPoly Animated Animals](https://quaternius.itch.io/lowpoly-animated-animals), çiftlik yapıları [Farm Buildings Pack](https://quaternius.com/packs/farmbuildings.html) paketinden. Üç kaynak da CC0.
+- Ördek, wisdom3D’nin [Lowpoly Duck (animated)](https://sketchfab.com/3d-models/lowpoly-duck-animated-0242fe38361c4bdabadcfddb42eb3325) modeli. Creative Commons Attribution (CC BY). Model ve yürüyüşü ölçeklenip döndürüldü ve Blender’da karelere işlendi.
+
+Kaynak ZIP’leri aynı klasöre koy. `bpy==4.3.0` ve `Pillow` kurulu Python 3.11 ortamında çalıştır.
+
+```sh
+python -B tools/farm/render.py --sources <kaynak-klasoru>
+```
+
 ### Orman animasyonunu yeniden oluştur
 
 Animasyon kaynağı `tools/giris-animasyonu/orman.mjs` dosyasında. Chrome kuruluysa proje klasöründe aşağıdaki komutlarla WebP dosyalarını yeniden üretebilirsin.
@@ -46,4 +129,28 @@ Animasyon kaynağı `tools/giris-animasyonu/orman.mjs` dosyasında. Chrome kurul
 ```sh
 npm install --prefix .impeccable/render-tools --no-save --no-package-lock three@0.187.0 sharp@0.34.5
 node tools/giris-animasyonu/render.cjs --forest
+```
+
+## Mahalle Kargo
+
+Oyunlar sayfasındaki Oyun Alanı bölümünden açılır. Köprünün taşıma sınırını kullanarak Python’daki karşılaştırma, koşul ve liste döngüsünü denersin. Altı teslimat turu vardır. Yeni tura geçince editördeki kod korunur.
+
+Mahalle, yollar, araç ve koli modelleri Kenney’ye, animasyonlu robot Quaternius’a ait. Kaynak modeller CC0 lisanslı. Harita 2160 × 1512 piksel, robotun kayıpsız WebP kareleri 640 × 640 piksel.
+
+Kareleri yeniden üretmek için kaynak ZIP’leri ve koli GLB dosyasını aynı klasöre koy. Python 3.11, `bpy==4.3.0` ve `Pillow` ile komutu çalıştır.
+
+```sh
+python -B tools/cargo/render.py --sources <kaynak-klasoru>
+```
+
+## Sera Nöbeti
+
+Oyun Alanı’ndan açılır. Python kodu her gün nemi ölçüp hangi bitkileri sulayacağını belirler. Üç senaryoda sıcaklık ve seraya gelen yeni fide su ihtiyacını değiştirir. Editördeki kod tur değiştirince korunur.
+
+Sera modeli Pixor, bitkiler ve su deposu Quaternius, saksı ve sulama kabı Isa Lousberg imzalı CC0 kaynaklardan geliyor. Sera sahnesi 1920 × 1152, ayrı büyüme kareleri 640 × 640 piksel.
+
+Görselleri yeniden üretmek için kaynak ZIP’i ve üç GLB dosyasını aynı klasöre koy. Blender 5.2 veya üstünde sera dosyasını GLB olarak dışa aktar. Python 3.11, `bpy==4.3.0` ve `Pillow` kurulu ortamda çalıştır.
+
+```sh
+python -B tools/greenhouse/render.py --sources <kaynak-klasoru> --greenhouse <sera-modeli.glb>
 ```

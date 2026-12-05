@@ -11,6 +11,7 @@ export const sections = [
 ] as const;
 export const approach = 1750;
 export const sectionDuration = 6400;
+export const railWarningDuration = 3000;
 export const eventDuration = 12000;
 export const jumpDuration = 690;
 const feedbackDuration = 1300;
@@ -30,7 +31,7 @@ export const runnerLesson = {
 
 export type Runner = {
   section: number; time: number; lane: Lane; jumpAt: number; world: number;
-  phase: 'run' | 'event' | 'feedback' | 'crash' | 'finish';
+  phase: 'run' | 'warning' | 'event' | 'feedback' | 'crash' | 'finish';
   elapsed: number; score: number; checkpoint: number;
   answer?: Answer; passed?: boolean;
 };
@@ -40,7 +41,7 @@ export const startRunner = (): Runner => ({
 });
 
 export function steer(state: Runner, move: 'left' | 'right' | 'jump'): Runner {
-  if (state.phase !== 'run') return state;
+  if (state.phase !== 'run' && state.phase !== 'warning') return state;
   if (move === 'jump') return state.time - state.jumpAt < jumpDuration ? state : { ...state, jumpAt: state.time };
   const lane = Math.max(-1, Math.min(1, state.lane + (move === 'left' ? -1 : 1))) as Lane;
   return lane === state.lane ? state : { ...state, lane };
@@ -64,6 +65,12 @@ export function retrySection(state: Runner): Runner {
 }
 
 export function advanceRunner(state: Runner, dt: number): Runner {
+  if (state.phase === 'warning') {
+    const elapsed = state.elapsed + dt;
+    const time = state.time + Math.min(dt, railWarningDuration - state.elapsed);
+    return { ...state, time, elapsed: elapsed >= railWarningDuration ? 0 : elapsed,
+      world: state.world + time - state.time, phase: elapsed >= railWarningDuration ? 'event' : 'warning' };
+  }
   if (state.phase === 'event') {
     const next = { ...state, elapsed: state.elapsed + dt, world: state.world + dt * .16 };
     return next.elapsed >= eventDuration ? answerEvent(next) : next;
@@ -89,7 +96,7 @@ export function advanceRunner(state: Runner, dt: number): Runner {
   }
   const next = { ...state, time, score, world: state.world + dt };
   if (time < (state.section === 3 && state.passed ? 5300 : sectionDuration)) return next;
-  if (state.section === 2) return { ...next, phase: 'event', elapsed: 0 };
+  if (state.section === 2) return { ...next, phase: 'warning', elapsed: 0 };
   if (state.section === 3) return { ...next, phase: 'finish' };
   return { ...retrySection({ ...next, checkpoint: score }), section: state.section + 1, lane: state.lane };
 }

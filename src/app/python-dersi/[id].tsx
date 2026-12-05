@@ -1,3 +1,4 @@
+import { GameReviewLink, reviewExcerpt, useGameReview } from '../../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -51,6 +52,7 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
   const number = result?.status === 'ran' && typeof result.value === 'number' ? result.value : 0;
   const items = result?.status === 'ran' && Array.isArray(result.value) ? result.value : [];
   const success = !playing && won;
+  const analysis = useGameReview(!playing && !flow.intro);
   const pizzaStage = items.includes('sucuk') && items.includes('peynir') ? 3 : items.includes('peynir') ? 2 : items.length ? 1 : 0;
   const lines = source.split('\n');
 
@@ -72,6 +74,10 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
   function run() {
     const next = evaluateExercise(id, source);
     const firstFault = next.findIndex((test) => !test.passed);
+    const failed = next[firstFault];
+    const help = failed?.status === 'ran' ? exercise.hints[1] : failed?.message;
+    analysis.record({ label: lesson.title, correct: firstFault === -1, caption: help,
+      attempt: reviewExcerpt(source, failed?.line) });
     setResults(next);
     setSelected(Math.max(0, firstFault));
     setSaveFailed(false);
@@ -175,6 +181,7 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
                 <Copy style={styles.nav}>{hint === 0 ? 'İpucu' : 'Bir ipucu daha'}</Copy>
               </Action>
               {exercise.hints.slice(0, hint).map((tip) => <Copy key={tip} style={styles.tip}>{tip}</Copy>)}
+              {!!results && !playing && <GameReviewLink answers={analysis.answers} />}
               {saveFailed && <Action onPress={() => { void flow.complete().then(() => setSaveFailed(false)).catch(() => setSaveFailed(true)); }}
                 style={styles.hint}><Copy style={styles.nav}>İlerlemeyi yeniden kaydet</Copy></Action>}
             </View>

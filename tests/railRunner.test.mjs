@@ -15,7 +15,12 @@ test('the runner collides, can jump a barrier and only sees the event after thre
   const third = advanceRunner(steer(second, 'right'), sectionDuration);
   assert.equal(third.section, 2);
   assert.equal(third.phase, 'run');
-  const event = advanceRunner(steer(third, 'right'), sectionDuration);
+  const warning = advanceRunner(steer(third, 'right'), sectionDuration);
+  assert.equal(warning.phase, 'warning');
+  assert.equal(steer(warning, 'left').lane, 0);
+  assert.equal(advanceRunner(warning, 2999).phase, 'warning');
+  const event = advanceRunner(advanceRunner(warning, 2999), 1);
+  assert.equal(event.elapsed, 0);
   assert.equal(event.phase, 'event');
   assert.equal(steer(event, 'left'), event);
   assert.ok(advanceRunner(event, 1000).world - event.world < 1000);

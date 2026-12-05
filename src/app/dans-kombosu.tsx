@@ -1,3 +1,4 @@
+import { GameReviewLink } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
@@ -167,6 +168,8 @@ export default function DanceScreen() {
         </View>
       </View>
     </View>
+    {played && <GameReviewLink answers={[]} detail="Dört hareketlik, sekiz vuruşluk koreografi tamamlandı."
+      recap={`Bu turda sırasıyla ${slots.flatMap((slot) => slot ? [labels[slot]] : []).join(', ')} oynattın. Her hareket iki vuruş sürdü.`} />}
     {saveFailed && <Copy accessibilityRole="alert" style={s.text}>İlerleme kaydedilemedi. Dansı yeniden oynatıp tekrar deneyebilirsin.</Copy>}
   </ArcadeScreen>;
 }

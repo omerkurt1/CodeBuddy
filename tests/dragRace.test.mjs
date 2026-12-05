@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { advanceDrag, answerDrag, distance, newRace, nitroGain, rpm, shift, startRace } from '../src/data/dragRace.ts';
 
-test('throttle and well-timed shifts beat the rival, with one real Python check at 201 m', () => {
+test('throttle and well-timed shifts beat the rival, with one real Python warning before the Python check', () => {
   let race = advanceDrag(startRace(newRace()), 3, false, 0);
   assert.equal(race.phase, 'race');
   assert.equal(advanceDrag(race, .2, false, 0).speed, 0);
@@ -11,10 +11,13 @@ test('throttle and well-timed shifts beat the rival, with one real Python check 
   for (let step = 0; step < 2000 && race.phase !== 'finish'; step++) {
     if (race.phase === 'question') {
       events++;
-      assert.equal(race.x, distance / 2);
+      assert.ok(race.x > distance / 2);
+      assert.equal(race.questionTime, 10);
       const slow = advanceDrag(race, 1, true, 0);
       assert.equal(slow.rivalX, race.rivalX);
-      assert.ok(slow.sceneX > race.sceneX);
+      assert.equal(slow.sceneX, race.sceneX);
+      assert.equal(slow.x, race.x);
+      assert.equal(slow.elapsed, race.elapsed);
       assert.equal(answerDrag(race, 0, '-').speed, race.speed);
       assert.equal(advanceDrag(race, 11, true, 0).phase, 'race');
       const boosted = answerDrag(race, 0, '+');

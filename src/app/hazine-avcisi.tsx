@@ -1,3 +1,4 @@
+import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -44,6 +45,7 @@ export default function TreasureGame() {
   const aspect = layout.width / layout.height;
   const limit = baseTries + Number(bonus);
   const done = live && (attempts >= limit || items.length === 0) && !question;
+  const analysis = useGameReview(question);
   const active = live && !done && !cast && !question;
 
   useEffect(() => {
@@ -98,6 +100,7 @@ export default function TreasureGame() {
   }
 
   function reset() {
+    analysis.reset();
     setItems(arrangeLoot());
     setAttempts(0);
     setScore(0);
@@ -144,7 +147,8 @@ export default function TreasureGame() {
         : message || 'Büyük ganimet daha yavaş çekilir, daha çok puan getirir.'}
     </Copy>
     {saveFailed && <Copy accessibilityRole="alert" style={s.text}>İlerleme kaydedilemedi. Bir tur daha oynayarak tekrar deneyebilirsin.</Copy>}
-    {question ? <CodeBreak key={questionIndex} question={treasureQuestions[questionIndex % treasureQuestions.length]} accent={accent}
+    {done && <GameReviewLink answers={analysis.answers} />}
+    {question ? <CodeBreak record={analysis.record} key={questionIndex} question={treasureQuestions[questionIndex % treasureQuestions.length]} accent={accent}
       finish={(correct) => {
         setQuestion(false);
         setAnswered(true);

@@ -39,3 +39,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Game review
+
+Every playable game includes an end-of-round review. Use `useGameReview` from `src/components/GameReview.tsx` to record evaluated submissions while the question or editor is active, and render `GameReviewLink` or `GameReview` when the round ends. Supply the actual evaluation result, feedback, and a code excerpt or corrected example when available. Keep skipped questions and unscored play out of the correct and incorrect counts. Reset the history for a new round.

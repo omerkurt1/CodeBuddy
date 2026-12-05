@@ -5,7 +5,9 @@ test.use({ deviceScaleFactor: 2 });
 test('the greenhouse grows the supplied plants and carries edited Python into the next round', async ({ page }, testInfo) => {
   await page.goto('/oyunlar', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Sera Nöbeti’ni oyna' }).click();
+  await page.getByRole('button', { name: 'Buddy’yle hazırlan' }).click();
   await expect(page.getByRole('heading', { name: 'Saksıyı ne zaman sulamalı?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Devam et' }).click();
   await expect(page.getByText('olcum = nem(bitki)')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Python kodu' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Oyuna geç' }).click();
@@ -30,6 +32,7 @@ test('the greenhouse grows the supplied plants and carries edited Python into th
   await expect(editor).toHaveValue(fixed);
   await play.click();
   await expect(page.getByText('Üç günü de tamamladın. Depoda 1 doz su kaldı!')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('sera-nobeti.png') });
   await page.getByRole('button', { name: 'Sonraki sera turu' }).click();
   await expect(page.getByText('İkinci gün sıcak geçecek. Üçüncü güne de su ayır.')).toBeVisible();

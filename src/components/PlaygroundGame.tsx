@@ -1,3 +1,4 @@
+import { GameReviewLink, reviewExcerpt, useGameReview } from './GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -10,12 +11,12 @@ import {
 } from '../data/playground';
 import { fonts } from '../theme';
 import { LessonIntroScreen, RememberLesson, useReducedLessonMotion } from './LessonIntro';
-import { RailStage, RoomStage, railScene, roomScene } from './PlaygroundStage';
+import { RailStage, RoomStage } from './PlaygroundStage';
 import { Action, Copy } from './ui';
 
 type StageState<T> = { round: number; frames: readonly T[]; cursor: number; running: boolean; reduced: boolean; duration: number; victory: boolean };
 type Game<T> = {
-  title: string; rail?: boolean; scene: typeof roomScene; lesson: typeof roomLesson | typeof railLesson;
+  title: string; rail?: boolean; lesson: typeof roomLesson | typeof railLesson;
   task: string; hint: string; starter: string; solution: string; count: number;
   run: (source: string, round: number) => Run<T>;
   stage: (state: StageState<T>) => ReactNode;
@@ -23,7 +24,7 @@ type Game<T> = {
 };
 
 const room: Game<RoomFrame> = {
-  title: 'Oda Atölyesi', scene: roomScene, lesson: roomLesson,
+  title: 'Oda Atölyesi', lesson: roomLesson,
   task: 'kutu eşyaları karışık tutar. siparis doğru sırayı verir. Döngünün okuduğu listeyi değiştir.',
   hint: 'kutu karışık liste. for satırında siparis listesini kullan. Yerleştirme komutu olduğu gibi kalabilir.',
   starter: roomStarter, solution: roomSolution, count: roomOrders.length,
@@ -33,7 +34,7 @@ const room: Game<RoomFrame> = {
 };
 
 const rail: Game<RailFrame> = {
-  title: 'Ray Koşusu', rail: true, scene: railScene, lesson: railLesson,
+  title: 'Ray Koşusu', rail: true, lesson: railLesson,
   task: 'Her engel için bir hareket seç. Bariyerde zıpla, vagon gelince boş şeride gir.',
   hint: 'zipla() yalnızca engel == "bariyer" doğruysa çalışmalı. else içine serit_sec(bos_serit()) yaz.',
   starter: railStarter, solution: railSolution, count: 4,
@@ -70,6 +71,7 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
   const [solved, setSolved] = useState<number[]>([]);
   const frames = run?.frames ?? [];
   const running = !!run && cursor < frames.length;
+  const analysis = useGameReview(screen === 'game' && !running);
   const duration = reduced ? 100 : game.rail ? 740 : 510;
   const theme = game.rail ? railColor : roomColor;
 
@@ -87,12 +89,15 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
   function play() {
     setCursor(0);
     setAttempt((previous) => previous + 1);
-    setRun(game.run(source, round));
+    const result = game.run(source, round);
+    analysis.record({ label: game.lesson.topic, correct: result.success, caption: result.message, attempt: reviewExcerpt(source) });
+    setRun(result);
     Keyboard.dismiss();
     if (!wide) scroll.current?.scrollTo({ y: 0, animated: !reduced });
   }
 
   function nextRound() {
+    analysis.reset();
     setRound((round + 1) % game.count);
     setRun(undefined);
     setCursor(0);
@@ -102,8 +107,8 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
   if (screen !== 'game') {
     const reviewing = screen === 'review';
     const enter = () => setScreen('game');
-    return <LessonIntroScreen lesson={game.lesson} scene={game.scene} worldText={game.title}
-      nextLabel={reviewing ? 'Oyuna dön' : 'Oyuna geç'} backLabel={reviewing ? 'Koda dön' : 'Oyunlar'}
+    return <LessonIntroScreen lesson={game.lesson}
+      reviewing={reviewing} nextLabel={reviewing ? 'Oyuna dön' : 'Oyuna geç'} backLabel={reviewing ? 'Koda dön' : 'Oyunlar'}
       enter={enter} back={reviewing ? enter : () => router.replace('/oyunlar')} />;
   }
 
@@ -130,6 +135,7 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
               </View>
               {run && !running && <Copy accessibilityLiveRegion="polite" accessibilityRole={run.success ? undefined : 'alert'}
                 style={[styles.result, run.success ? styles.success : styles.error]}>{run.message}</Copy>}
+              {run && !running && <GameReviewLink answers={analysis.answers} />}
               {solved.includes(round) && <View style={styles.roundActions}>
                 <Action onPress={nextRound} disabled={running} style={[styles.secondary, { borderColor: theme.ink }]}>
                   <Copy style={[styles.linkText, { color: theme.ink }]}>{game.rail ? 'Sonraki parkur' : 'Sonraki sipariş'}</Copy>

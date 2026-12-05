@@ -1,3 +1,4 @@
+import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -27,6 +28,7 @@ export default function DartGame() {
   const player = hits.length % 2;
   const round = Math.min(3, Math.floor(hits.length / 2) + 1);
   const done = hits.length === 6;
+  const analysis = useGameReview(questionPlayer !== undefined, questionPlayer);
   const active = started && !done && questionPlayer === undefined;
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function DartGame() {
   }
 
   function restart() {
+    analysis.reset();
     setHits([]);
     setBonuses([0, 0]);
     setTarget({ x: .5, y: .5 });
@@ -76,7 +79,8 @@ export default function DartGame() {
     <Copy accessibilityLiveRegion="polite" style={s.text}>
       {done ? result : last ? players[last.player] + ' ' + last.score + ' puan aldı.' : 'Arkadaşınla sırayla at.'}
     </Copy>
-    {questionPlayer !== undefined ? <CodeBreak key={questionPlayer} question={dartQuestions[questionPlayer]} accent={accent}
+    {done && questionPlayer === undefined && <GameReviewLink answers={analysis.answers} detail={result} />}
+    {questionPlayer !== undefined ? <CodeBreak record={(answer) => analysis.record({ ...answer, label: players[questionPlayer] + ' · ' + answer.label })} key={questionPlayer} question={dartQuestions[questionPlayer]} accent={accent}
       finish={(correct) => {
         if (correct) setBonuses((scores) => scores.map((score, index) => score + (index === questionPlayer ? 10 : 0)));
         setQuestionPlayer(undefined);

@@ -154,3 +154,27 @@ Görselleri yeniden üretmek için kaynak ZIP’i ve üç GLB dosyasını aynı 
 ```sh
 python -B tools/greenhouse/render.py --sources <kaynak-klasoru> --greenhouse <sera-modeli.glb>
 ```
+
+
+
+### Buddy ile konu anlatımı
+
+Konu anlatımlarındaki kapibara, [CheezeDoge'un Chill Capybara NPC](https://cheezedoge.itch.io/low-poly-chill-capybara) paketinden. Bekleme pozları kaynak animasyondan alınır. Selam ve baş hareketleri Blender'da uyarlanır. Sanatçı kişisel ve ticari kullanıma izin verir.
+
+Kara tahta, kitaplı masa ve silgi [Hatty’nin Stylized School Asset Pack](https://hattylaird.itch.io/stylized-school-asset-pack) koleksiyonundan. Çöp kutusu [Quaternius](https://poly.pizza/m/vlVx279xut) imzalı CC0 model. Başlıklarda [Caveat Bold](https://github.com/googlefonts/caveat) kullanılır (OFL 1.1).
+
+Sınıf görsellerini yeniden üretmek için Blender Python ve Pillow kurulu ortamda çalıştır.
+
+    python -B tools/lesson-mascots/classroom.py "School Pieces (Seperated).zip" "Trashcan by Quaternius - vlVx279xut.glb"
+
+Kareleri yeniden üretmek için Blender Python ve Pillow kurulu ortamda çalıştır.
+
+    python tools/lesson-mascots/buddy.py <Chill_Capybara_NPC.unitypackage>
+
+### Çizgi Arenası
+
+Her biri üç dalgalı üç bölümden oluşan 2D dövüş. Klavyede yön tuşlarıyla ilerle, N (veya Z) ile yumruk at, K (veya X) ile tekme at ve L (veya C) ile sıyrıl. Telefonda arenanın altındaki kontrolleri kullan. Her bölümün ilk iki dalgasından sonra Python karşılaştırmalarını dene. Doğru cevap bir can, tek isabetlik aura ya da son iki bölümün ilk dalga arasında üç savuruşluk bir kılıç kazandırır. Kılıç kuşanılınca karakterin elinde görünür. Kılıç kuşanılıyken N, K ve J ile savur. Üç sıyrılma hakkını art arda harcarsan kondisyonun tamamen dolmasını bekle. Yanlış cevap sonraki dalgaya geçirir. Tur sonundaki özet doğru ve yanlış sayılarını ve cevap sürelerini gösterir. Oyun analizinde Buddy, yanlış soruları örnek kodla anlatır.
+
+Çöp adam kareleri ve şehir arka planı [RGS_Dev’in CC0 paketinden](https://rgsdev.itch.io/animated-stick-figure-character-2d-free-cc0). Yumruk, tekme ve kılıç kareleri paketin kombo ve hava saldırısı animasyonlarından ayrıldı. Aura ve kıvılcım [Kenney Particle Pack](https://kenney.nl/assets/particle-pack) içinden alındı (CC0).
+
+Karakter çizelgelerini yeniden üretmek için Pillow kurulu ortamda `python -B tools/stick-arena-art.py "Stick Figure Character Sprites 2D.zip"` komutunu çalıştır.

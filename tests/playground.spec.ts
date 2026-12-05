@@ -7,7 +7,8 @@ const games = [
 for (const game of games) {
   test(`${game.path} teaches the concept, shows the first error and replays fixed Python`, async ({ page }, testInfo) => {
     await page.goto('/oyunlar', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: game.button }).click();
+    await page.getByRole('button', { name: new RegExp('^' + game.button) }).click();
+    await page.getByRole('button', { name: 'Buddy’yle hazırlan' }).click();
     await expect(page.getByRole('heading', { name: game.intro })).toBeVisible();
     const editor = page.getByRole('textbox', { name: 'Python kodu' });
     await expect(editor).toHaveCount(0);
@@ -29,6 +30,7 @@ for (const game of games) {
     await expect(editor).toHaveValue(fixed);
     await play.click();
     await expect(page.getByText(game.success, { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
     await next.click();
     await expect(editor).toHaveValue(fixed);
     await play.click();

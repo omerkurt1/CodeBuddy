@@ -1,5 +1,3 @@
-import { runLessonPython } from './lessonPython.ts';
-
 export const ground = 218;
 export const sceneHeight = 286;
 export const finishX = 2310;
@@ -79,10 +77,9 @@ export function advanceDuck(state: Runner, dt: number): Runner {
   return next;
 }
 
-export function reviveDuck(state: Runner, choice: 'int' | 'str'): Runner {
+export function reviveDuck(state: Runner, choice?: string): Runner {
   if (state.phase !== 'question') return state;
-  const program = runLessonPython(`can = can + ${choice}("1")\nprint(can)`, { can: 0 }, 'print');
-  if (program.status !== 'ran' || program.outputs[0]?.value !== 1) return { ...state, phase: 'lost', wrong: true };
+  if (choice?.trim() !== 'int') return { ...state, phase: 'lost', wrong: choice !== undefined };
   let x = Math.max(58, state.x - 108);
   while (x > 58 && (!landAt(x, 18) || obstacles.some((item) => x >= item.x - 46 && x <= item.x + item.w + 22))) x -= 8;
   return { ...newDuckRun(), x: Math.max(58, x), phase: 'revive', spent: true, stars: state.stars };

@@ -1,3 +1,4 @@
+import type { RecordAnswer } from './GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -51,8 +52,8 @@ export function ArcadeButton({ label, onPress, accent, disabled, secondary }: {
   </Action>;
 }
 
-export function CodeBreak({ question, accent, finish }: {
-  question: ArcadeQuestion; accent: string; finish: (correct: boolean) => void;
+export function CodeBreak({ question, accent, finish, record }: {
+  question: ArcadeQuestion; accent: string; finish: (correct: boolean) => void; record: RecordAnswer;
 }) {
   const [answer, setAnswer] = useState<string>();
   const correct = answer === question.correct;
@@ -61,7 +62,11 @@ export function CodeBreak({ question, accent, finish }: {
     <Copy style={s.text}>Python’da boşluğa hangisi gelir?</Copy>
     <Copy style={s.code}>{question.code}</Copy>
     {answer === undefined ? <View style={s.row}>
-      {question.options.map((option) => <ArcadeButton key={option} label={option} onPress={() => setAnswer(option)} accent={accent} secondary />)}
+      {question.options.map((option) => <ArcadeButton key={option} label={option} onPress={() => {
+        record({ label: question.title, correct: option === question.correct, caption: question.explanation,
+          code: question.code.replace('___', question.correct), attempt: question.code.replace('___', option) });
+        setAnswer(option);
+      }} accent={accent} secondary />)}
       <ArcadeButton label="Pas geç" onPress={() => finish(false)} accent={accent} secondary />
     </View> : <>
       <Copy accessibilityLiveRegion="polite" style={s.text}>

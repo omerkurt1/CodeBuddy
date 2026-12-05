@@ -22,6 +22,7 @@ test('finds the boundary error, launches at 60, and warns without a flight at 40
   }
   await expect(page.getByText('Gemi yörüngede', { exact: true })).toBeVisible();
   await expect(page.getByText('Kalkış başarılı! Dört pil denemesi de geçti.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
   await expect(page.getByTestId('launch-orbit')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('kalkis.png') });
 

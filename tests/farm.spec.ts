@@ -17,6 +17,7 @@ test('the farm renders all five animals and saves the repaired morning routine',
   await editor.fill((await editor.inputValue()).replace('koyunu_agila_al', 'koyunu_agila_al()'));
   await run.click();
   await expect(page.getByText('Sabah bakımı tamamlandı!')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
   await expect(page.getByText('4 / 4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Oyunlar', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Hayvan Çiftliği, tamamlandı. Tekrar oyna' })).toBeVisible();

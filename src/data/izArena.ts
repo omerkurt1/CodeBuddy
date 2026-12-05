@@ -1,5 +1,3 @@
-import { runLessonPython } from './lessonPython.ts';
-
 export const columns = 24;
 export const rows = 18;
 export const tickMs = 145;
@@ -153,16 +151,11 @@ function respawn(state: Arena) {
   return safest;
 }
 
-export function arenaAnswer(state: Arena, choice: 'and' | 'or'): Arena {
+export function arenaAnswer(state: Arena, choice?: string): Arena {
   if (state.phase !== 'question') return state;
-  const valid = [0, 1].every((hucre_bos) => [0, 1].every((onunde_yol_var) => {
-    let started = false;
-    const result = runLessonPython(`if hucre_bos ${choice} onunde_yol_var:\n    motoru_baslat()`,
-      { hucre_bos, onunde_yol_var }, 'print', undefined, { motoru_baslat: () => { started = true; return null; } });
-    return result.status === 'ran' && started === Boolean(hucre_bos && onunde_yol_var);
-  }));
+  const valid = choice?.trim() === 'and';
   const bike = valid ? respawn(state) : undefined;
   return bike
     ? { ...state, phase: 'countdown', count: 2, life: false, bikes: [bike, ...state.bikes.slice(1)], bursts: [] }
-    : { ...state, phase: 'lost', life: false, wrongAnswer: !valid };
+    : { ...state, phase: 'lost', life: false, wrongAnswer: choice !== undefined && !valid };
 }

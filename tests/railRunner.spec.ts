@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 test('three uninterrupted sections lead to one code moment and the run resumes', async ({ page }, testInfo) => {
   await page.goto('/oyunlar', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Ray Koşusu’nu oyna' }).click();
-  await expect(page.getByRole('heading', { name: 'Makas ne zaman açılır?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Koşuya başla' }).click();
+  await expect(page.getByRole('heading', { name: 'Selam, ben Buddy!' })).toBeVisible();
+  await page.getByRole('button', { name: 'Oyuna geç' }).click();
   const stage = page.getByTestId('rail-course');
   const section = page.getByTestId('rail-section');
   const event = page.getByRole('heading', { name: 'Makası aç!' });
@@ -29,7 +29,11 @@ test('three uninterrupted sections lead to one code moment and the run resumes',
   await expect(section).toHaveText('Parkur 3 / 3');
   await expect(event).toHaveCount(0);
   await page.getByRole('button', { name: 'Sağa geç' }).click();
+  const warning = page.getByTestId('rail-question-warning');
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zıpla' })).toBeEnabled();
   await expect(event).toBeVisible();
+  await expect(warning).toHaveCount(0);
   await expect(page.getByText('makasi_ac()', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zıpla' })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('quick-event.png') });
@@ -39,4 +43,5 @@ test('three uninterrupted sections lead to one code moment and the run resumes',
   await expect(event).toHaveCount(0);
   await page.getByRole('button', { name: 'Sağa geç' }).click();
   await expect(page.getByRole('heading', { name: 'Finiş!' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
 });

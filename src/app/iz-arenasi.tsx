@@ -1,11 +1,13 @@
+import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LessonIntroScreen, useReducedLessonMotion } from '../components/LessonIntro';
+import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
+import { LifeQuestion } from '../components/LifeQuestion';
 import { Action, Copy } from '../components/ui';
 import { arenaAnswer, arenaColors, arenaLesson, columns, newArena, queueTurn, rows, stepArena, tickMs, type Arena, type Burst, type Trail } from '../data/izArena';
 import { fonts } from '../theme';
@@ -25,22 +27,23 @@ const rays = [[.5, 0], [1, .5], [.5, 1], [0, .5]];
 const slideMs = 118;
 
 export default function IzArena() {
-  const [entered, setEntered] = useState(false);
-  if (!entered) return <LessonIntroScreen lesson={arenaLesson} scene={scene} worldText="İz Arenası"
-    nextLabel="Arenaya gir" backLabel="Oyunlar" enter={() => setEntered(true)} back={() => router.replace('/oyunlar')} />;
-  return <ArenaMatch />;
+  const learning = useArcadeLesson(arenaLesson, 'Arenaya gir');
+  const foreground = useGameForeground();
+  if (learning.intro) return learning.intro;
+  return <ArenaMatch active={foreground && !learning.paused} review={learning.review} remember={learning.remember} />;
 }
 
-function ArenaMatch() {
+function ArenaMatch({ active, review, remember }: { active: boolean; review: React.ReactNode; remember: () => void }) {
   const viewport = useWindowDimensions();
   const [state, setState] = useState(newArena);
   const reduced = useReducedLessonMotion();
   const width = Math.min(1020, viewport.width - 20, Math.max(300, (viewport.height - 206) * 4 / 3));
   const height = width * .75;
   const alive = state.bikes.slice(1).filter((bike) => bike.alive).length;
-  const playing = state.phase === 'run';
-  const countdown = state.phase === 'countdown';
+  const playing = active && state.phase === 'run';
+  const countdown = active && state.phase === 'countdown';
   const roundEnded = state.phase === 'won' || state.phase === 'lost';
+  const analysis = useGameReview(active && state.phase === 'question');
 
   useEffect(() => {
     if (!playing && !countdown) return;
@@ -64,6 +67,8 @@ function ArenaMatch() {
   return (
     <SafeAreaView style={s.page}>
       <StatusBar style="light" />
+      {review}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={[s.shell, { width }]}>
           <View style={s.header}>
@@ -79,6 +84,13 @@ function ArenaMatch() {
               <Copy style={s.lifeText}>{state.life ? '1' : '0'}</Copy>
             </View>
           </View>
+          <RememberLesson onPress={remember} ink={c.purple} />
+          {state.phase === 'question' && <LifeQuestion record={analysis.record} prompt="Motoru ancak iki koşul da doğruysa çalıştır." answer="and"
+            code={'if hucre_bos ___ onunde_yol_var:\n    motoru_baslat()'}
+            hints={['İki koşuldan biri bile yanlışsa motor çalışmamalı.',
+              'True and False sonucu False. True and True sonucu True.']}
+            feedback="Boş bir hücre ve açık bir yol birlikte gerekli."
+            resolve={(value) => setState((current) => arenaAnswer(current, value))} />}
           <View style={[s.deck, { height }]} testID="iz-deck">
             <Deck bikes={state.bikes} trails={state.trails} bursts={state.bursts} tick={state.tick}
               playing={playing} width={width} height={height} reduced={reduced} />
@@ -90,25 +102,13 @@ function ArenaMatch() {
             {countdown && <View style={s.center} pointerEvents="none">
               <Copy style={s.countdown}>{state.count}</Copy>
             </View>}
-            {state.phase === 'question' && <View style={s.shade}>
-              <View style={s.dialog} accessibilityViewIsModal>
-                <Copy accessibilityRole="header" style={s.dialogTitle}>Bir can daha</Copy>
-                <Copy style={s.body}>Motoru çalıştırmak için iki koşul da doğru olmalı.</Copy>
-                <Copy style={s.source}>{'if hucre_bos '}<Copy style={s.blank}>___</Copy>{' onunde_yol_var:\n    motoru_baslat()'}</Copy>
-                <View style={s.answers}>
-                  {(['and', 'or'] as const).map((choice) => <Action key={choice} style={s.answer}
-                    onPress={() => setState((current) => arenaAnswer(current, choice))}>
-                    <Copy style={s.primaryText}>{choice}</Copy>
-                  </Action>)}
-                </View>
-              </View>
-            </View>}
             {roundEnded && <View style={s.shade}>
               <View style={s.dialog}>
                 <Copy accessibilityRole="header" style={s.dialogTitle}>{state.phase === 'won' ? 'Arena senin!' : 'Maç bitti'}</Copy>
                 <Copy style={s.body}>{state.phase === 'won' ? 'Son ayakta kalan motor sensin.'
                   : state.wrongAnswer ? 'Geri dönmek için iki koşulu and ile bağla.' : `${3 - alive} rakip elendi.`}</Copy>
-                <Action onPress={() => setState({ ...newArena(), phase: 'countdown' })} style={s.primary}>
+                <GameReviewLink answers={analysis.answers} />
+                <Action onPress={() => { analysis.reset(); setState({ ...newArena(), phase: 'countdown' }); }} style={s.primary}>
                   <Feather name="rotate-ccw" size={17} color={c.page} /><Copy style={s.primaryText}>Yeniden oyna</Copy>
                 </Action>
               </View>
@@ -131,6 +131,7 @@ function ArenaMatch() {
           <Copy style={s.help}>{Platform.OS === 'web' ? '← / → ile dön. Solan izler birazdan kaybolur.' : 'Motor hep ileri gider. Dönmek için düğmelere dokun.'}</Copy>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

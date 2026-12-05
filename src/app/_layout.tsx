@@ -75,6 +75,7 @@ export default function RootLayout() {
           <Stack.Screen name="cek-birak-golf" options={{ title: 'CodeBuddy | Çek Bırak Golf' }} />
           <Stack.Screen name="drag-yarisi" options={{ title: 'CodeBuddy | Drag Yarışı' }} />
           <Stack.Screen name="iz-arenasi" options={{ title: 'CodeBuddy | İz Arenası' }} />
+          <Stack.Screen name="cizgi-arenasi" options={{ title: "CodeBuddy | Çizgi Arenası" }} />
           <Stack.Screen name="bulut-parkuru" options={{ title: 'CodeBuddy | Bulut Parkuru' }} />
           <Stack.Screen name="iki-kisilik-dart" options={{ title: 'CodeBuddy | İki Kişilik Dart' }} />
           <Stack.Screen name="basket-atma" options={{ title: 'CodeBuddy | Basket Atma' }} />

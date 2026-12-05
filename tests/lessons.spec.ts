@@ -17,9 +17,10 @@ test('the Python route opens seven intros, preserves drafts and saves completed 
     (value: string) => value.replace('return 2', 'return adet * 2'),
   ];
   const wins = ['Hazineyi buldun!', 'İki deneme de doğru.', 'İki deneme de doğru.', 'Kalkış başarılı!', 'Kombo tamam!', 'İki deneme de doğru.', 'İki deneme de doğru.'];
-  await expect(page.getByRole('heading', { name: 'Python öğrenme rotası' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Python öğrenme rotası' })).toBeVisible({ timeout: 45_000 });
   for (const [index, title] of titles.entries()) {
-    await page.getByRole('button', { name: title + ' dersi', exact: true }).click();
+    await page.getByRole('button', { name: new RegExp('^' + title + ' dersi,') }).click();
+    await page.getByRole('button', { name: 'Buddy’yle hazırlan' }).click();
     await expect(page.getByRole('heading', { name: topics[index], exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Python kodu' })).toHaveCount(0);
     if (index === 0 || index === 2) await page.screenshot({ path: info.outputPath('anlatim-' + index + '.png') });
@@ -80,7 +81,7 @@ test('the Python route opens seven intros, preserves drafts and saves completed 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByLabel('7 ders tamamlandı')).toBeVisible();
   await page.getByRole('button', { name: 'Yem Hesabı dersi, tamamlandı' }).click();
-  await page.getByRole('button', { name: 'Doğrudan oyna' }).click();
+  await page.getByRole('button', { name: 'Oyuna geç' }).click();
   await expect(page.getByRole('textbox', { name: 'Python kodu' })).toBeVisible();
   expect(errors).toEqual([]);
 });

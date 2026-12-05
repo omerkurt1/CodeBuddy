@@ -1,3 +1,4 @@
+import { GameReviewLink, useGameReview } from '../components/GameReview';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { ArcadeButton, ArcadeScreen, CodeBreak, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
@@ -23,6 +24,7 @@ export default function BasketGame() {
   const [message, setMessage] = useState('');
   const limit = bonus ? 6 : 5;
   const done = attempts >= limit;
+  const analysis = useGameReview(question);
   const ready = !shot && !question && !done;
   const launch = useCallback((velocity: Point) => {
     if (!ready) return;
@@ -94,10 +96,11 @@ export default function BasketGame() {
       </View>
     </View>
     {!!message && <Copy accessibilityLiveRegion="polite" style={s.text}>{done ? 'Tur bitti. ' + score + ' basket attın.' : message}</Copy>}
-    {question ? <CodeBreak question={basketQuestion} accent={accent}
+    {done && !question && <GameReviewLink answers={analysis.answers} />}
+    {question ? <CodeBreak question={basketQuestion} accent={accent} record={analysis.record}
       finish={(correct) => { setBonus(correct); setQuestion(false); if (correct) setMessage('Bir atış daha kazandın!'); }} />
       : done ? <View style={s.row}><ArcadeButton accent={accent} label="Yeni tur" onPress={() => {
-        setAttempts(0); setScore(0); setBonus(false); setAsked(false); setMessage(''); setPower(2); setDirection(2);
+        analysis.reset(); setAttempts(0); setScore(0); setBonus(false); setAsked(false); setMessage(''); setPower(2); setDirection(2);
       }} /></View> : <View style={s.row}>
         <ArcadeButton accent={accent} label={'Yön ' + (direction + 1) + '/5'} disabled={!ready} secondary onPress={() => setDirection((value) => (value + 1) % 5)} />
         <ArcadeButton accent={accent} label={'Güç ' + (power + 1) + '/5'} disabled={!ready} secondary onPress={() => setPower((value) => (value + 1) % 5)} />

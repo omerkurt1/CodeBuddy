@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import Feather from '@expo/vector-icons/Feather';
-import { Image as GameArtwork } from 'expo-image';
 import { router } from 'expo-router';
-import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Action, Copy, ErrorMessage, Wordmark } from '../components/ui';
+import { GameTile, tileWidth } from '../components/GameTile';
 import { LessonTrack } from '../components/LessonTrack';
 import {
   findGame,
@@ -19,15 +19,29 @@ import { colors, fonts } from '../theme';
 const LANGUAGES: ('Tümü' | ProgrammingLanguage)[] = ['Tümü', 'Python', 'JavaScript', 'C'];
 const DIFFICULTIES: ('Hepsi' | DifficultyLevel)[] = ['Hepsi', 'Kolay', 'Orta', 'Zor'];
 
-function difficultyStyle(level: DifficultyLevel) {
-  if (level === 'Kolay') return { bg: colors.mint, dots: '●○○' };
-  if (level === 'Orta') return { bg: colors.butter, dots: '●●○' };
-  return { bg: colors.peach, dots: '●●●' };
-}
+const gallery = [
+  ['/mahalle-kargo', 'Mahalle Kargo', 'Mahalle Kargo’yu oyna', 'Python · Döngüler ve koşullar', require('../../assets/cargo/town.webp'), 'mint'],
+  ['/sera-nobeti', 'Sera Nöbeti', 'Sera Nöbeti’ni oyna', 'Python · Döngüler ve koşullar', require('../../assets/greenhouse/cover.webp'), 'mint'],
+  ['/oda-atolyesi', 'Oda Atölyesi', 'Oda Atölyesi’ni oyna', 'Python · Listeler ve döngüler', require('../../assets/playground/room.webp'), 'sky'],
+  ['/ray-kosusu', 'Ray Koşusu', 'Ray Koşusu’nu oyna', 'Python · Karşılaştırma', require('../../assets/playground/rails.webp'), 'sky'],
+  ['/cek-birak-golf', 'Çek Bırak Golf', 'Çek Bırak Golf’ü oyna', 'Python · Yüzde hesabı', require('../../assets/golf/gate.webp'), 'mint'],
+  ['/drag-yarisi', 'Drag Yarışı', 'Drag Yarışı’nı oyna', 'Python · Değişkenler', require('../../assets/drag-race/player.webp'), 'butter', true],
+  ['/iz-arenasi', 'İz Arenası', 'İz Arenası’nı oyna', 'Python · Mantıksal VE', require('../../assets/iz-arena/player.webp'), 'sky', true],
+  ['/bulut-parkuru', 'Bulut Parkuru', 'Bulut Parkuru’nu oyna', 'Python · Tür dönüşümü', require('../../assets/bulut-parkuru/cover.webp'), 'sky', true],
+  ['/cizgi-arenasi', 'Çizgi Arenası', 'Çizgi Arenası’nı oyna', 'Python · Karşılaştırma', require('../../assets/cizgi-arenasi/cover.webp'), 'sky', true],
+  ['/iki-kisilik-dart', 'İki Kişilik Dart', 'İki Kişilik Dart oyna', 'Python · Toplama', require('../../assets/arcade/dartboard.webp'), 'peach', true],
+  ['/basket-atma', 'Basket Atma', 'Basket Atma oyna', 'Python · Tür dönüşümü', require('../../assets/arcade/basketball.webp'), 'butter', true],
+  ['/hazine-avcisi', 'Hazine Avcısı', 'Hazine Avcısı’nı oyna', 'Python · print() ve değişkenler', require('../../assets/arcade/chest.webp'), 'butter', true],
+  ['/kod-mutfagi', 'Kod Mutfağı', 'Kod Mutfağı’nı oyna', 'Python · Fonksiyonlar ve döngüler', require('../../assets/kitchen/pizza-4.webp'), 'peach'],
+  ['/dans-kombosu', 'Dans Kombosu', 'Dans Kombosu’nu oyna', 'Koreografi', require('../../assets/dance/xbot-cover.webp'), 'sky'],
+  ['/kalkis-izni', 'Kalkış İzni', 'Kalkış İzni’ni oyna', 'Python · Koşullar', require('../../assets/launch/cover.webp'), 'sky'],
+  ['/hayvan-ciftligi', 'Hayvan Çiftliği', 'Hayvan Çiftliği’ni oyna', 'Python · Fonksiyon çağrıları', require('../../assets/farm/cover.webp'), 'mint'],
+] as const;
 
 export default function LibraryScreen() {
   const { width } = useWindowDimensions();
-  const [contentWidth, setContentWidth] = useState(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const lessonTop = useRef(0);
   const [languageFilter, setLanguageFilter] = useState<'Tümü' | ProgrammingLanguage>('Tümü');
   const [difficultyFilter, setDifficultyFilter] = useState<'Hepsi' | DifficultyLevel>('Hepsi');
   const [error, setError] = useState('');
@@ -40,8 +54,10 @@ export default function LibraryScreen() {
   const kitchenCompleted = [PIZZA_GAME_ID, SUSHI_GAME_ID]
     .filter((id) => session.completed_game_ids.includes(id)).length;
   const lastGame = findGame(session.last_game_id ?? undefined);
-  const columns = width >= 900 ? 3 : width >= 560 ? 2 : 1;
-  const cardWidth = contentWidth > 0 ? (contentWidth - 18 * (columns - 1)) / columns : 0;
+  const completion: Partial<Record<(typeof gallery)[number][0], boolean>> = {
+    '/hazine-avcisi': treasureCompleted, '/dans-kombosu': danceCompleted, '/kalkis-izni': launchCompleted,
+    '/hayvan-ciftligi': farmCompleted, '/kod-mutfagi': kitchenCompleted === 2,
+  };
 
   const filteredGames = games.filter((game) => {
     const langOk = languageFilter === 'Tümü' || game.language === languageFilter;
@@ -61,10 +77,9 @@ export default function LibraryScreen() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.scroll}>
         <View
           style={styles.container}
-          onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}
         >
           <View style={styles.header}>
             <Action accessibilityLabel="Giriş sayfasına dön" onPress={() => router.replace('/')}>
@@ -107,143 +122,29 @@ export default function LibraryScreen() {
 
           <View style={styles.intro}>
             <Copy accessibilityRole="header" style={[styles.title, width >= 900 && styles.wideTitle]}>
-              Demo Oyun Örnekleri
+              Bir oyun seç
             </Copy>
             <Copy style={styles.subtitle}>
-              Dile ve zorluk derecesine göre seç, 1. seviyeyi hemen dene.
+              Merak ettiğin oyunu aç veya öğrenme rotasında sırayla ilerle.
             </Copy>
           </View>
 
-          <LessonTrack />
-          <Copy accessibilityRole="header" style={styles.cardTitle}>Oyun Alanı</Copy>
-          <Action accessibilityLabel="Mahalle Kargo’yu oyna" onPress={() => router.push('/mahalle-kargo')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/cargo/town.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Mahalle Kargo</Copy>
-              <Copy style={styles.cardDesc}>Python kodunla kuryeye yol göster. Her turda koliler ve teslimat sırası değişir.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="Sera Nöbeti’ni oyna" onPress={() => router.push('/sera-nobeti')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/greenhouse/cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Sera Nöbeti</Copy>
-              <Copy style={styles.cardDesc}>Python’la sulamayı planla. Bitkileri büyüt, üç güne su yetiştir.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="Oda Atölyesi’ni oyna" onPress={() => router.push('/oda-atolyesi')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/playground/room.webp')} contentFit="cover" style={[styles.featuredImage, { backgroundColor: '#C0CDEB' }]} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Oda Atölyesi</Copy>
-              <Copy style={styles.cardDesc}>Sipariş listesini Python’la oku, mobilyaları sırayla yerleştir.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="Ray Koşusu’nu oyna" onPress={() => router.push('/ray-kosusu')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/playground/rails.webp')} contentFit="cover" style={[styles.featuredImage, { backgroundColor: '#A6C7EE' }]} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Ray Koşusu</Copy>
-              <Copy style={styles.cardDesc}>Raylarda koş, vagonlardan sıyrıl. Üç parkur sonra makası aç.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="Çek Bırak Golf’ü oyna" onPress={() => router.push('/cek-birak-golf')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/golf/gate.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Çek Bırak Golf</Copy>
-              <Copy style={styles.cardDesc}>Topu çekip bırak, üç sahayı mümkün olan en az vuruşla bitir.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="Drag Yarışı’nı oyna" onPress={() => router.push('/drag-yarisi')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/drag-race/player.webp')} contentFit="contain" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Drag Yarışı</Copy>
-              <Copy style={styles.cardDesc}>Gaza bas, doğru devirde vites değiştir, pistin ortasında nitroyu aç.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="İz Arenası’nı oyna" onPress={() => router.push('/iz-arenasi')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/iz-arena/player.webp')} contentFit="contain" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>İz Arenası</Copy>
-              <Copy style={styles.cardDesc}>Işık izi bırak, rakiplerinin önünü kes. Son kalan motor kazanır.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="Bulut Parkuru’nu oyna" onPress={() => router.push('/bulut-parkuru')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/bulut-parkuru/cover.webp')} contentFit="contain" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Bulut Parkuru</Copy>
-              <Copy style={styles.cardDesc}>Ördeği zıplat, engelleri aş ve yıldızları topla.</Copy>
-            </View>
-            <Feather name="arrow-right" size={21} color={colors.teal} />
-          </Action>
-          {([
-            ['/iki-kisilik-dart', 'İki Kişilik Dart', 'Arkadaşınla sırayla at, üç turda en yüksek puanı topla.', require('../../assets/arcade/dartboard.webp')],
-            ['/basket-atma', 'Basket Atma', 'Topu kaydırarak at. Beş denemede kaç basket atarsın?', require('../../assets/arcade/basketball.webp')],
-          ] as const).map(([route, title, description, image]) => (
-            <Action key={route} accessibilityLabel={title + ' oyna'} onPress={() => router.push(route)} style={styles.featured}>
-              <GameArtwork source={image} contentFit="contain" style={styles.featuredImage} accessible={false} />
-              <View style={styles.featuredBody}>
-                <Copy style={styles.cardTitle}>{title}</Copy>
-                <Copy style={styles.cardDesc}>{description}</Copy>
-              </View>
-              <Feather name="arrow-right" size={21} color={colors.teal} />
+          <View style={styles.galleryHead}>
+            <Copy accessibilityRole="header" style={styles.sectionTitle}>Oyun Alanı</Copy>
+            <Action onPress={() => scroll.current?.scrollTo({ y: lessonTop.current, animated: false })}>
+              <Copy style={styles.jumpLink}>Öğrenme rotasına git</Copy>
             </Action>
-          ))}
-          <Copy accessibilityRole="header" style={styles.cardTitle}>Serbest demolar</Copy>
-          <Action
-            accessibilityLabel={treasureCompleted ? "Hazine Avcısı, tamamlandı. Tekrar oyna" : "Hazine Avcısı’nı oyna"}
-            onPress={() => router.push('/hazine-avcisi')}
-            style={styles.featured}
-          >
-            <GameArtwork source={require('../../assets/arcade/chest.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Hazine Avcısı</Copy>
-              <Copy style={styles.cardDesc}>Kancayı tam zamanında fırlat, altınları ve sandıkları yüzeye çek.</Copy>
-            </View>
-            <Feather name={treasureCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel="Kod Mutfağı’nı oyna" onPress={() => router.push('/kod-mutfagi')} style={styles.featured}>
-            <View style={[styles.featuredImage, styles.kitchenThumbnail]}>
-              <GameArtwork source={require('../../assets/kitchen/pizza-4.webp')} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
-            </View>
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Kod Mutfağı</Copy>
-              <Copy style={styles.cardDesc}>Python tariflerini düzelt. Pizza ve sushi siparişlerini hazırla.</Copy>
-            </View>
-            <Copy style={styles.kitchenProgress}>{kitchenCompleted}/2</Copy>
-            <Feather name={kitchenCompleted === 2 ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel={danceCompleted ? 'Dans Kombosu, tamamlandı. Tekrar oyna' : 'Dans Kombosu’nu oyna'}
-            onPress={() => router.push('/dans-kombosu')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/dance/xbot-cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Dans Kombosu</Copy>
-              <Copy style={styles.cardDesc}>Kartları sırala, X Bot sekiz vuruşluk koreografini oynasın.</Copy>
-            </View>
-            <Feather name={danceCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel={launchCompleted ? 'Kalkış İzni, tamamlandı. Tekrar oyna' : 'Kalkış İzni’ni oyna'}
-            onPress={() => router.push('/kalkis-izni')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/launch/cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Kalkış İzni</Copy>
-              <Copy style={styles.cardDesc}>Python koşulunu düzelt, Finn’in uzay gemisini yörüngeye çıkar.</Copy>
-            </View>
-            <Feather name={launchCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
-          </Action>
-          <Action accessibilityLabel={farmCompleted ? 'Hayvan Çiftliği, tamamlandı. Tekrar oyna' : 'Hayvan Çiftliği’ni oyna'}
-            onPress={() => router.push('/hayvan-ciftligi')} style={styles.featured}>
-            <GameArtwork source={require('../../assets/farm/cover.webp')} contentFit="cover" style={styles.featuredImage} accessible={false} />
-            <View style={styles.featuredBody}>
-              <Copy style={styles.cardTitle}>Hayvan Çiftliği</Copy>
-              <Copy style={styles.cardDesc}>Python kodunu düzelt, çiftliğin sabah bakımını tamamla.</Copy>
-            </View>
-            <Feather name={farmCompleted ? 'check-circle' : 'arrow-right'} size={21} color={colors.teal} />
-          </Action>
+          </View>
+          <View style={styles.gallery}>
+            {gallery.map(([route, title, label, topic, art, tint, contain]) => (
+              <GameTile key={route} label={(completion[route] ? title + ', tamamlandı. Tekrar oyna' : label) + ', ' + topic}
+                title={title} topic={topic} art={art} tint={colors[tint]} contain={contain} completed={completion[route]}
+                width={tileWidth(width)} onPress={() => router.push(route)} />
+            ))}
+          </View>
+          <View onLayout={({ nativeEvent }) => { lessonTop.current = nativeEvent.layout.y; }}>
+            <LessonTrack />
+          </View>
           <View style={styles.filtersBlock}>
             <View style={styles.filterGroup}>
               <Copy style={styles.filterGroupLabel}>Dil</Copy>
@@ -314,50 +215,13 @@ export default function LibraryScreen() {
               </Action>
             </View>
           ) : (
-            <View style={styles.grid}>
-              {contentWidth > 0 && filteredGames.map((game) => {
-                const diffBadge = difficultyStyle(game.difficulty);
-                const completed = session.completed_game_ids.includes(game.id);
-                return (
-                  <Action
-                    key={game.id}
-                    accessibilityLabel={`${game.title}, ${game.language}, ${game.difficulty}. Demoyu aç`}
-                    onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: game.id } })}
-                    style={[styles.card, { width: cardWidth }]}
-                  >
-                    <View style={[styles.cardArt, { backgroundColor: colors[game.tint] }]}>
-                      <Image
-                        source={game.image}
-                        resizeMode="cover"
-                        style={styles.cardImage}
-                        accessible={false}
-                      />
-                    </View>
-                    <View style={styles.cardBody}>
-                      <View style={styles.metaRow}>
-                        <View style={styles.langBadge}>
-                          <Copy style={styles.langBadgeText}>{game.language}</Copy>
-                        </View>
-                        <View style={[styles.diffBadge, { backgroundColor: diffBadge.bg }]}>
-                          <Copy style={styles.diffBadgeText}>
-                            {diffBadge.dots} {game.difficulty}
-                          </Copy>
-                        </View>
-                        {completed && (
-                          <View style={styles.doneBadge}>
-                            <Feather name="check" size={13} color={colors.teal} />
-                          </View>
-                        )}
-                      </View>
-                      <View style={styles.titleRow}>
-                        <Copy style={styles.cardTitle}>{game.title}</Copy>
-                        <Feather name="arrow-up-right" size={18} color={colors.teal} />
-                      </View>
-                      <Copy style={styles.cardDesc}>{game.shortDescription}</Copy>
-                    </View>
-                  </Action>
-                );
-              })}
+            <View style={styles.gallery}>
+              {filteredGames.map((game) => (
+                <GameTile key={game.id} label={`${game.title}, ${game.language}, ${game.difficulty}. Demoyu aç, ${game.concept}`}
+                  title={game.title} topic={game.language + ' · ' + game.concept} art={game.image as number} tint={colors[game.tint]}
+                  completed={session.completed_game_ids.includes(game.id)} width={tileWidth(width)}
+                  onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: game.id } })} />
+              ))}
             </View>
           )}
         </View>
@@ -367,7 +231,7 @@ export default function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.sand },
+  page: { flex: 1, backgroundColor: '#EDF7F3' },
   scroll: { paddingHorizontal: 22, paddingBottom: 36, flexGrow: 1 },
   container: { width: '100%', maxWidth: 980, alignSelf: 'center' },
   header: {
@@ -407,22 +271,10 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.black, fontSize: 32, lineHeight: 40, letterSpacing: -0.8, color: colors.ink },
   wideTitle: { fontSize: 40, lineHeight: 48 },
   subtitle: { color: colors.muted, fontSize: 16, lineHeight: 24 },
-  featured: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    overflow: 'hidden',
-    paddingRight: 12,
-    marginBottom: 21,
-  },
-  featuredImage: { width: 84, minHeight: 86, alignSelf: 'stretch' },
-  kitchenThumbnail: { backgroundColor: "#6d2828" },
-  kitchenProgress: { fontFamily: fonts.bold, color: colors.teal },
-  featuredBody: { flex: 1, paddingVertical: 10 },
+  gallery: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '1.3%', rowGap: 12, marginBottom: 20 },
+  galleryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 10 },
+  sectionTitle: { fontFamily: fonts.black, fontSize: 25, lineHeight: 31, color: colors.ink },
+  jumpLink: { fontFamily: fonts.extraBold, fontSize: 14, color: colors.teal },
   filtersBlock: { gap: 12, marginBottom: 20 },
   filterGroup: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   filterGroupLabel: { fontFamily: fonts.extraBold, fontSize: 14, color: colors.ink, minWidth: 68 },
@@ -458,42 +310,6 @@ const styles = StyleSheet.create({
   },
   recentText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   recentTitle: { color: colors.ink, fontFamily: fonts.bold, fontSize: 14 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.line,
-    overflow: 'hidden',
-    justifyContent: 'flex-start',
-  },
-  cardArt: { width: '100%', aspectRatio: 4 / 3, overflow: 'hidden' },
-  cardImage: { width: '100%', height: '100%' },
-  cardBody: { padding: 16, gap: 8 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  langBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: colors.sand,
-    borderWidth: 1,
-    borderColor: colors.sandDeep,
-  },
-  langBadgeText: { fontFamily: fonts.extraBold, fontSize: 12, lineHeight: 16, color: colors.ink },
-  diffBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  diffBadgeText: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16, color: colors.ink },
-  doneBadge: {
-    marginLeft: 'auto',
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.mint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { fontFamily: fonts.extraBold, fontSize: 19, lineHeight: 25, color: colors.ink, flexShrink: 1 },
-  cardDesc: { fontSize: 14, lineHeight: 20, color: colors.muted },
   emptyBox: {
     backgroundColor: colors.white,
     borderWidth: 1,

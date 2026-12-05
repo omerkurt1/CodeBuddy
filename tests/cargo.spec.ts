@@ -21,6 +21,14 @@ test('the courier displays sharp assets, reacts to the Python fix, and takes a n
   await run.click();
   await expect(page.getByText('Her biri için açık olan en kısa yolu seçtin!', { exact: false })).toBeVisible();
   await expect(page.getByText('3 / 3 teslim')).toBeVisible();
+  await page.getByRole('button', { name: 'Oyun özeti' }).click();
+  await expect(page.getByLabel('Doğru 1', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Yanlış 1', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Oyun analizi' }).click();
+  await page.getByRole('button', { name: 'Devam et' }).click();
+  await expect(page.getByTestId('lesson-blackboard').getByText('int(agirlik) > kopru_siniri', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Özete dön' }).click();
+  await page.getByRole('button', { name: 'Kapat', exact: true }).click();
   await page.getByRole('button', { name: 'Yeni teslimat turu' }).click();
   await expect(page.getByText('Kısa köprü en fazla 4 kg taşır.')).toBeVisible();
   await expect(editor).toHaveValue(starter.replace('>=', '>'));

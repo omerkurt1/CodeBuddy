@@ -40,17 +40,18 @@ test('opens sushi after pizza, runs the corrected loop, and saves both orders', 
     await expect(page.locator('img[src*="panda-chop-"]').last()).toBeVisible();
   }
   await expect(page.getByText('Sushi hazır. İki siparişi de tamamladın!')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
   await expect(dish).toHaveAttribute('src', /sushi-6/);
   await expect(page.locator('img[src*="panda-yes-"]').last()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('sushi.png'), fullPage: true });
 
   await page.getByRole('button', { name: 'Oyunlar', exact: true }).click();
-  await expect(kitchen).toContainText('2/2');
+  await expect(page.getByRole('button', { name: /^Kod Mutfağı, tamamlandı/ })).toBeVisible();
   await page.close();
   const reopened = await context.newPage();
   await reopened.goto('/oyunlar', { waitUntil: 'domcontentloaded' });
-  const saved = reopened.getByRole('button', { name: 'Kod Mutfağı’nı oyna' });
-  await expect(saved).toContainText('2/2', { timeout: 40_000 });
+  const saved = reopened.getByRole('button', { name: /^Kod Mutfağı, tamamlandı/ });
+  await expect(saved).toBeVisible({ timeout: 40_000 });
   await saved.click();
   await expect(reopened.getByRole('button', { name: '2. bölüm Sushi Tezgâhı' })).toBeEnabled();
   expect(errors).toEqual([]);

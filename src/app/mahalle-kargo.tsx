@@ -1,3 +1,4 @@
+import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -31,6 +32,7 @@ export default function CargoScreen() {
   const hasNext = !!run?.deliveries[step + 1];
   const done = run?.deliveries.slice(0, step).filter(({ blocked }) => !blocked).map(({ stop }) => stop) ?? [];
   const result = active ? undefined : run;
+  const analysis = useGameReview(!active);
   const traveling = active && shift.parcels[step];
   const resultOnMap = !wide && !!result?.deliveries.length;
 
@@ -48,6 +50,9 @@ export default function CargoScreen() {
 
   function submit() {
     const evaluated = runCargoPython(code, shift);
+    analysis.record({ label: 'Teslimat kodu', correct: !evaluated.error, caption: evaluated.error,
+      attempt: reviewExcerpt(code, evaluated.line),
+      code: evaluated.error?.includes('köprüden de geçebilir') ? 'int(agirlik) > kopru_siniri' : undefined });
     setStep(0);
     setRun(evaluated);
     if (!wide && evaluated.deliveries.length) {
@@ -57,6 +62,7 @@ export default function CargoScreen() {
   }
 
   function nextShift() {
+    analysis.reset();
     setStep(0);
     setRun(undefined);
     setShiftIndex(shiftIndex + 1);
@@ -70,6 +76,7 @@ export default function CargoScreen() {
         </Copy>
       )}
       {result.message && <Copy accessibilityLiveRegion="polite" style={styles.success}>{result.message}</Copy>}
+      <GameReviewLink answers={analysis.answers} />
       <Action accessibilityLabel="Yeni teslimat turu" focusColor={color.small} style={[styles.secondary, styles.next]} onPress={nextShift}>
         <Copy style={styles.secondaryLabel}>Yeni teslimat turu</Copy>
         <Feather name="arrow-right" size={18} color={color.small} />

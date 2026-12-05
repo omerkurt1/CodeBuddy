@@ -53,6 +53,12 @@ test('builds a personal choreography with cards and saves the completed dance', 
   await expect(footwork.locator('img[src*="xbot-footwork"]')).toBeVisible();
   await page.screenshot({ path: info.outputPath('ayak-oyunu.png') });
   await expect(page.getByText('Kombo tamam!', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Oyun özeti' }).click();
+  await expect(page.getByLabel('Doğru 0', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Oyun analizi' }).click();
+  await expect(page.getByText(/Her hareket iki vuruş sürdü/)).toBeVisible();
+  await page.getByRole('button', { name: 'Özete dön' }).click();
+  await page.getByRole('button', { name: 'Kapat', exact: true }).click();
   await page.getByRole('button', { name: 'Oyunlar', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Dans Kombosu, tamamlandı. Tekrar oyna' })).toBeVisible();
   await page.reload();

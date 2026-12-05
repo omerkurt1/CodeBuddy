@@ -4,6 +4,7 @@ export const distance = 402;
 export const nitroGain = 15;
 export const nitroSeconds = 1.45;
 export const answerSeconds = 10;
+export const questionWarningSeconds = 3;
 const maxByGear = [65, 104, 143, 182, 225];
 const accelByGear = [33, 29, 25, 21, 17];
 export const opponents = [
@@ -13,7 +14,7 @@ export const opponents = [
 ];
 export const dragLesson = {
   topic: 'Bir değişkenin değeri nasıl artar?',
-  intro: 'Yarışın yarısında nitro hazır olur. Kodla hızın üzerine 15 km/sa ekleyebilirsen nitro ateşlenir.',
+  intro: 'Yarışın yarısında nitro hazır olur. Diyelim hızın 80. Nitro 15 eklerse hızın kaç olur?',
   examples: ['hiz = 80\nnitro = 15', 'hiz = hiz + nitro', 'print(hiz)  # 95'],
   captions: [
     'hiz ve nitro iki ayrı değer tutar.',
@@ -31,7 +32,7 @@ export const dragQuestion = (round: number) => questions[round % questions.lengt
 export type Race = {
   phase: 'ready' | 'countdown' | 'race' | 'question' | 'finish';
   elapsed: number; x: number; sceneX: number; rivalX: number; speed: number; rivalSpeed: number;
-  gear: number; cooldown: number; nitro: number; questionTime: number; asked: boolean;
+  gear: number; cooldown: number; nitro: number; questionTime: number; warning?: number; asked: boolean;
   message: string; messageTime: number; phaseTime: number; rivalFinish?: number; won?: boolean;
 };
 
@@ -58,7 +59,7 @@ export function shift(race: Race, delta: -1 | 1, throttle: boolean): Race {
   };
 }
 
-export function answerDrag(race: Race, round: number, choice?: string): Race {
+export function answerDrag(race: Race, round: number, choice?: string, skipped = false): Race {
   if (race.phase !== 'question') return race;
   const q = dragQuestion(round);
   const speed = Math.round(race.speed);
@@ -68,7 +69,7 @@ export function answerDrag(race: Race, round: number, choice?: string): Race {
   });
   return {
     ...race, phase: 'race', speed: race.speed + (correct ? nitroGain : 0), nitro: correct ? nitroSeconds : 0,
-    message: correct ? 'NİTRO  +15 km/sa' : choice ? 'Hızı artırmak için hiz + nitro gerekir.' : 'Süre doldu. Yarış devam ediyor.',
+    message: correct ? 'NİTRO  +15 km/sa' : choice ? 'Hızı artırmak için hiz + nitro gerekir.' : skipped ? 'Soruyu geçtin. Yarış devam ediyor.' : 'Süre doldu. Yarış devam ediyor.',
     messageTime: 1.45,
   };
 }
@@ -79,7 +80,7 @@ export function advanceDrag(race: Race, seconds: number, throttle: boolean, roun
     return { ...race, phaseTime, phase: phaseTime ? 'countdown' : 'race' };
   }
   if (race.phase === 'question') {
-    const next = { ...race, questionTime: Math.max(0, race.questionTime - seconds), sceneX: race.sceneX + race.speed / 3.6 * seconds * .075 };
+    const next = { ...race, questionTime: Math.max(0, race.questionTime - seconds) };
     return next.questionTime === 0 ? answerDrag(next, round) : next;
   }
   if (race.phase !== 'race') return race;
@@ -100,7 +101,12 @@ export function advanceDrag(race: Race, seconds: number, throttle: boolean, roun
     ...race, speed, rivalSpeed, x, sceneX: race.sceneX + x - race.x, rivalX: Math.min(distance, rivalX), rivalFinish, elapsed: race.elapsed + seconds,
     cooldown: Math.max(0, race.cooldown - seconds), nitro: Math.max(0, race.nitro - seconds), messageTime: Math.max(0, race.messageTime - seconds),
   };
-  if (!race.asked && x >= distance / 2) return { ...next, x: distance / 2, phase: 'question', asked: true };
+  if (!race.asked && x >= distance / 2) return { ...next, warning: questionWarningSeconds, asked: true };
+  if (race.warning !== undefined) {
+    const warning = race.warning - seconds;
+    if (warning <= 1e-6) return { ...next, warning: undefined, phase: 'question', questionTime: answerSeconds };
+    return { ...next, warning };
+  }
   if (x >= distance) {
     const elapsed = race.elapsed + seconds * (distance - race.x) / (x - race.x);
     return { ...next, x: distance, elapsed, phase: 'finish', won: rivalFinish === undefined || elapsed <= rivalFinish };

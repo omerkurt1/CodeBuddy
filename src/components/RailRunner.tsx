@@ -1,3 +1,4 @@
+import { GameReviewLink, useGameReview } from './GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -6,11 +7,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  advanceRunner, answerEvent, answers, approach, eventDuration, jumpDuration, retrySection,
+  advanceRunner, answerEvent, answers, approach, eventDuration, jumpDuration, railWarningDuration, retrySection,
   runnerLesson, sections, startRunner, steer,
 } from '../data/railRunner';
 import { fonts } from '../theme';
-import { LessonIntroScreen, useReducedLessonMotion } from './LessonIntro';
+import { useArcadeLesson, useGameForeground, useReducedLessonMotion } from './LessonIntro';
 import { Action, Copy } from './ui';
 
 const art = {
@@ -40,18 +41,19 @@ const palette = { navy: '#101E36', paper: '#FFF5DD', amber: '#FFD177', ice: '#DA
 const operatorLabel = { '>': 'Büyüktür', '>=': 'Büyük veya eşittir', '==': 'Eşittir' } as const;
 
 export default function RailRunner() {
-  const [entered, setEntered] = useState(false);
-  if (!entered) return <LessonIntroScreen lesson={runnerLesson} scene={art} worldText="Ray Koşusu"
-    nextLabel="Koşuya başla" backLabel="Oyunlar" enter={() => setEntered(true)} back={() => router.replace('/oyunlar')} />;
-  return <Race />;
+  const learning = useArcadeLesson(runnerLesson, 'Koşuya başla');
+  const foreground = useGameForeground();
+  if (learning.intro) return learning.intro;
+  return <Race active={foreground && !learning.paused} review={learning.review} remember={learning.remember} />;
 }
 
-function Race() {
+function Race({ active, review, remember }: { active: boolean; review: React.ReactNode; remember: () => void }) {
   const [state, setState] = useState(startRunner);
   const [field, setField] = useState({ width: 0, height: 0 });
   const reduced = useReducedLessonMotion();
-  const ticking = state.phase !== 'crash' && state.phase !== 'finish';
+  const ticking = active && state.phase !== 'crash' && state.phase !== 'finish';
   const isEvent = state.phase === 'event' || state.phase === 'feedback';
+  const analysis = useGameReview(active && state.phase === 'event');
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   function touchStart({ nativeEvent }: GestureResponderEvent) {
@@ -88,17 +90,17 @@ function Race() {
   }, [ticking]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || !active) return;
     function input(event: KeyboardEvent) {
       const move = event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right'
         : event.key === 'ArrowUp' || (event.code === 'Space' && event.target === document.body) ? 'jump' : undefined;
-      if (!move || event.repeat || state.phase !== 'run') return;
+      if (!move || event.repeat || (state.phase !== 'run' && state.phase !== 'warning')) return;
       event.preventDefault();
       setState((current) => steer(current, move));
     }
     window.addEventListener('keydown', input);
     return () => window.removeEventListener('keydown', input);
-  }, [state.phase]);
+  }, [state.phase, active]);
 
   const { width, height } = field;
   const current = Math.max(0, Math.floor(state.world / 75));
@@ -106,7 +108,8 @@ function Race() {
   const artSize = Math.min(width * .33, height * .3, 280);
   const characterWidth = Math.min(width * .43, Math.max(134, height * .39), 310);
   const air = (state.time - state.jumpAt) / jumpDuration;
-  const airborne = state.phase === 'run' && air < 1;
+  const steering = state.phase === 'run' || state.phase === 'warning';
+  const airborne = steering && air < 1;
   const lift = airborne ? Math.sin(air * Math.PI) * Math.min(height * .16, 121) : 0;
   const sprite = state.phase === 'finish' ? art.actor : airborne ? jump[Math.min(3, Math.floor(air * 4))] : sprint[reduced ? 0 : current % sprint.length];
   const items = state.phase === 'run' || state.phase === 'crash' ? sections[state.section] : [];
@@ -115,14 +118,20 @@ function Race() {
   const position = (lane: number, depth: number) => width / 2 + lane * width * (.07 + .225 * depth);
   const characterGround = isEvent ? .64 : .83;
   const characterX = position(state.lane, isEvent ? .64 : 1);
-  const reset = () => setState(startRunner());
+  const reset = () => { analysis.reset(); setState(startRunner()); };
 
   return (
     <View style={styles.page}>
       <StatusBar hidden />
+      {review}
       <View testID="rail-course" style={styles.field}
         onLayout={({ nativeEvent: { layout } }) => setField({ width: layout.width, height: layout.height })}>
         <Image source={art.background} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
+        {state.phase === 'warning' && <View pointerEvents="none" style={styles.warning}>
+          <Copy accessibilityLiveRegion="polite" testID="rail-question-warning" style={styles.timer}>
+            Makas sorusu {Math.ceil((railWarningDuration - state.elapsed) / 1000)}
+          </Copy>
+        </View>}
         <View style={[styles.skyShade, isEvent && styles.eventShade]} pointerEvents="none" />
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           {!reduced && sleepers.map((line) => {
@@ -154,19 +163,22 @@ function Race() {
             contentFit="contain" allowDownscaling={false} accessible={false} />
         </View>
         {Platform.OS === 'web' && <style>{'#rail-gesture-surface { touch-action: none; }'}</style>}
-        {state.phase === 'run' && <View nativeID="rail-gesture-surface" style={StyleSheet.absoluteFill}
+        {steering && <View nativeID="rail-gesture-surface" style={StyleSheet.absoluteFill}
           onTouchStart={touchStart} onTouchEnd={touchEnd} onTouchCancel={() => { touch.current = null; }} />}
         <SafeAreaView pointerEvents="box-none" style={styles.hud} edges={['top', 'bottom']}>
           <View style={styles.top}>
             <Action onPress={() => router.replace('/oyunlar')} style={styles.back} accessibilityLabel="Oyunlar">
               <Feather name="arrow-left" size={21} color={palette.ice} />
             </Action>
+            <Action onPress={remember} style={styles.back} accessibilityLabel="Konuyu hatırla">
+              <Feather name="book-open" size={18} color={palette.ice} />
+            </Action>
             <Copy testID="rail-section" style={styles.section}>{state.section === 3 ? 'Son düzlük' : `Parkur ${state.section + 1} / 3`}</Copy>
             <View style={styles.score} accessibilityLabel={`${state.score} yıldız`}>
               <Feather name="star" color={palette.amber} size={18} /><Copy style={styles.scoreText}>{state.score}</Copy>
             </View>
           </View>
-          {state.phase === 'run' && <View style={styles.controls} pointerEvents="box-none">
+          {steering && <View style={styles.controls} pointerEvents="box-none">
             {state.section === 0 && state.time < 1450 && <Copy style={styles.controlsNote}>
               {Platform.OS === 'web' ? '← → şerit değiştirir, ↑ zıplatır' : 'Şerit değiştir veya yukarı kaydır'}
             </Copy>}
@@ -190,7 +202,14 @@ function Race() {
             {state.phase === 'event' ? (
               <View style={styles.options}>
                 {answers.map((answer) => <Action key={answer} accessibilityLabel={operatorLabel[answer]}
-                  onPress={() => setState((value) => answerEvent(value, answer))} style={styles.option}>
+                  onPress={() => {
+                    const next = answerEvent(state, answer);
+                    if (next === state) return;
+                    analysis.record({ label: 'Makas ne zaman açılır?', correct: !!next.passed,
+                      caption: 'Hız en az 5 olmalı. Tam 5 de sayılır, bu yüzden >= kullanılır.',
+                      attempt: `if hiz ${answer} 5:\n    makasi_ac()`, code: 'if hiz >= 5:\n    makasi_ac()' });
+                    setState(next);
+                  }} style={styles.option}>
                   <Copy style={styles.optionText}>{answer}</Copy>
                 </Action>)}
               </View>
@@ -206,6 +225,7 @@ function Race() {
               <Copy style={styles.optionText}>{state.phase === 'finish' ? 'Yeniden koş' : 'Parkuru tekrar dene'}</Copy>
               <Feather name="rotate-ccw" size={18} color={palette.navy} />
             </Action>
+            <GameReviewLink answers={analysis.answers} />
           </View>}
         </SafeAreaView>
       </View>
@@ -217,6 +237,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, alignItems: 'center', backgroundColor: palette.navy },
   field: { flex: 1, width: '100%', maxWidth: 1120, overflow: 'hidden', backgroundColor: '#6E9EC2' },
   skyShade: { ...StyleSheet.absoluteFill, backgroundColor: '#17365A25' },
+  warning: { position: 'absolute', zIndex: 2, top: 58, alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 5, backgroundColor: palette.navy, borderRadius: 8 },
   eventShade: { backgroundColor: '#10243E45' },
   hud: { ...StyleSheet.absoluteFill, justifyContent: 'space-between' },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14 },

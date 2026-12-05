@@ -1,3 +1,4 @@
+import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -5,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LessonIntroScreen } from '../components/LessonIntro';
+import { RememberLesson, useArcadeLesson } from '../components/LessonIntro';
 import { Action, Copy } from '../components/ui';
 import { advanceGolf, courses, golfAim, golfAnswer, golfLesson, golfStart, isFullShot, questions, strike, type Point, type Shot } from '../data/golf';
 import { fonts } from '../theme';
@@ -16,19 +17,17 @@ const fields = [
   require('../../assets/golf/gate.webp'),
 ];
 const ballArt = require('../../assets/golf/ball.webp');
-const scene = { background: fields[0], actor: require('../../assets/playground/runner.webp') };
 const colors = { page: '#112F26', ink: '#E9F5EA', soft: '#B6D3BE', amber: '#FFD67E', panel: '#1C3C30', black: '#101F19' };
 const timerLength = 12000;
 type Challenge = { shot: Shot; question: number; deadline?: number };
 
 export default function GolfScreen() {
-  const [started, setStarted] = useState(false);
-  if (!started) return <LessonIntroScreen lesson={golfLesson} scene={scene} worldText="Çek Bırak Golf"
-    nextLabel="Sahaya çık" backLabel="Oyunlar" enter={() => setStarted(true)} back={() => router.replace('/oyunlar')} />;
-  return <GolfCourse />;
+  const learning = useArcadeLesson(golfLesson, 'Sahaya çık');
+  if (learning.intro) return learning.intro;
+  return <GolfCourse paused={learning.paused} review={learning.review} remember={learning.remember} />;
 }
 
-function GolfCourse() {
+function GolfCourse({ paused, review, remember }: { paused: boolean; review: React.ReactNode; remember: () => void }) {
   const window = useWindowDimensions();
   const [level, setLevel] = useState(0);
   const [ball, setBall] = useState(() => golfStart(courses[0]));
@@ -47,12 +46,12 @@ function GolfCourse() {
   const boardWidth = Math.max(220, Math.min(window.width - 24, (window.height - 166) * .8, 660));
   const boardHeight = boardWidth * 1.25;
   const unit = boardWidth / 8;
-  const canHit = !ball.moving && !ball.holed && !challenge;
+  const canHit = !paused && !ball.moving && !ball.holed && !challenge;
   const activeAim = challenge?.shot ?? (pull ? golfAim(pull) : keyboardAim);
   const percent = activeAim ? Math.floor(activeAim.power * 100) : lastPower ?? 0;
 
   useEffect(() => {
-    if (!ball.moving) return;
+    if (!ball.moving || paused) return;
     let id: number;
     let previous: number | undefined;
     const tick = (now: number) => {
@@ -65,8 +64,9 @@ function GolfCourse() {
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [ball.moving, course]);
+  }, [ball.moving, course, paused]);
 
+  const analysis = useGameReview(!!challenge && !paused, challenge?.question);
   function launch(shot: Shot, modifier = 1, message = '') {
     setBall((current) => strike(current, shot, modifier));
     setStrokes((current) => current + 1);
@@ -88,6 +88,12 @@ function GolfCourse() {
     resolvedQuestion.current = challenge.question;
     const timedOut = !!challenge.deadline && Date.now() >= challenge.deadline;
     const correct = !timedOut && golfAnswer(challenge.question, answer);
+    if (answer !== undefined && !timedOut) {
+      const question = questions[challenge.question % questions.length];
+      const right = question.choices.find((choice) => golfAnswer(challenge.question, choice));
+      analysis.record({ label: question.prompt, correct, caption: `Bu soruda beklenen vuruş gücü ${question.target}. Yüzdeyi 100 üzerinden hesapla.`,
+        attempt: question.before + answer + question.after, code: question.before + right + question.after });
+    }
     setChallenge(undefined);
     launch(challenge.shot, correct ? 1.1 : .9, correct ? 'Doğru! Bu vuruş %110 güçle çıktı.'
       : (timedOut ? 'Süre doldu. Bu vuruş %90 güçle çıktı.' : 'Yanlış cevap. Bu vuruş %90 güçle çıktı.'));
@@ -194,6 +200,7 @@ function GolfCourse() {
   }
 
   function reset(index: number) {
+    analysis.reset();
     if (ball.holed) setBests((previous) => ({ ...previous, [level]: Math.min(strokes, previous[level] ?? Infinity) }));
     setBall(golfStart(courses[index]));
     setLevel(index);
@@ -217,8 +224,10 @@ function GolfCourse() {
   return (
     <SafeAreaView style={styles.page}>
       <StatusBar style="light" />
+      {review}
       <ScrollView scrollEnabled={!pull} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={[styles.desk, { width: boardWidth }]}>
+          <RememberLesson onPress={remember} disabled={!!challenge || !!pull} />
           <View style={styles.toolbar}>
             <Action onPress={() => router.replace('/oyunlar')} accessibilityLabel="Oyunlar" style={styles.icon}>
               <Feather name="arrow-left" size={22} color={colors.ink} />
@@ -277,6 +286,7 @@ function GolfCourse() {
               <View style={styles.event}>
                 <Copy accessibilityRole="header" style={styles.eventTitle}>Top delikte!</Copy>
                 <Copy style={styles.eventText}>{strokes} vuruş · En iyi {best}</Copy>
+                <GameReviewLink answers={analysis.answers} />
                 <Action style={styles.choice} onPress={() => reset((level + 1) % courses.length)}>
                   <Copy style={styles.choiceText}>{level + 1 === courses.length ? 'İlk sahaya dön' : 'Sonraki saha'}</Copy>
                 </Action>

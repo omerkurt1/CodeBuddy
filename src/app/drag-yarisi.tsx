@@ -1,3 +1,4 @@
+import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -5,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LessonIntroScreen, useReducedLessonMotion } from '../components/LessonIntro';
+import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
 import { Action, Copy } from '../components/ui';
 import { advanceDrag, answerDrag, distance, dragLesson, dragQuestion, newRace, nitroSeconds, opponents, rpm, shift, startRace, type Race } from '../data/dragRace';
 import { fonts } from '../theme';
@@ -22,13 +23,8 @@ const dials = Array.from({ length: 17 }, (_, index) => index);
 const operators: Record<string, string> = { '+': 'Toplama', '-': 'Çıkarma', '*': 'Çarpma' };
 
 export default function DragRace() {
-  const [entered, setEntered] = useState(false);
-  if (!entered) return <LessonIntroScreen lesson={dragLesson} scene={art} worldText="Drag Yarışı"
-    nextLabel="Piste çık" backLabel="Oyunlar" enter={() => setEntered(true)} back={() => router.replace('/oyunlar')} />;
-  return <RaceCockpit />;
-}
-
-function RaceCockpit() {
+  const learning = useArcadeLesson(dragLesson, 'Piste çık');
+  const foreground = useGameForeground();
   const { width } = useWindowDimensions();
   const [race, setRace] = useState(newRace);
   const [round, setRound] = useState(0);
@@ -37,12 +33,13 @@ function RaceCockpit() {
   const [best, setBest] = useState<number>();
   const reduced = useReducedLessonMotion();
   const throttle = gas || keyGas;
-  const active = race.phase !== 'ready' && race.phase !== 'finish';
+  const active = !learning.paused && foreground && race.phase !== 'ready' && race.phase !== 'finish';
   const trackWidth = Math.min(1080, width - 20);
   const trackHeight = Math.round(Math.max(228, Math.min(440, trackWidth * .44)));
   const revs = rpm(race, throttle);
   const inBand = revs >= 5700 && revs <= 7300;
   const prompt = dragQuestion(round);
+  const analysis = useGameReview(active && race.phase === 'question');
 
   useEffect(() => {
     if (!active) return;
@@ -62,7 +59,7 @@ function RaceCockpit() {
   }, [active, round, throttle]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || learning.paused || !foreground) return;
     const isGas = (event: KeyboardEvent) => event.code === 'ArrowUp' || event.code === 'KeyW';
     const down = (event: KeyboardEvent) => {
       if (race.phase !== 'race' && race.phase !== 'countdown') return;
@@ -82,9 +79,24 @@ function RaceCockpit() {
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', cancel);
     };
-  }, [race.phase, throttle]);
+  }, [race.phase, throttle, learning.paused, foreground]);
+
+  function remember() {
+    setGas(false);
+    setKeyGas(false);
+    learning.remember();
+  }
+
+  function pick(choice: string) {
+    const next = answerDrag(race, round, choice);
+    if (next === race) return;
+    analysis.record({ label: 'Nitroyu aç', correct: next.nitro > 0, caption: 'Yeni hız, eski hız ile nitro değerinin toplamıdır.',
+      attempt: prompt.prefix + choice + prompt.suffix, code: 'hiz = hiz + nitro' });
+    setRace(next);
+  }
 
   function restart(next: number) {
+    analysis.reset();
     if (race.phase === 'finish') setBest((previous) => Math.min(previous ?? Infinity, race.elapsed));
     setGas(false);
     setKeyGas(false);
@@ -92,10 +104,12 @@ function RaceCockpit() {
     setRace(newRace());
   }
 
+  if (learning.intro) return learning.intro;
   const shownBest = race.phase === 'finish' ? Math.min(best ?? Infinity, race.elapsed) : best;
   return (
     <SafeAreaView style={s.page}>
       <StatusBar style="light" />
+      {learning.review}
       <ScrollView scrollEnabled={!gas} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
         <View style={[s.desk, { width: trackWidth }]}>
           <View style={s.header}>
@@ -110,6 +124,7 @@ function RaceCockpit() {
               <Feather name="rotate-ccw" size={19} color={c.ink} />
             </Action>
           </View>
+          <RememberLesson onPress={remember} ink={c.aqua} />
           <View style={[s.scene, { height: trackHeight }]} testID="drag-track">
             <Track race={race} width={trackWidth} height={trackHeight} reduced={reduced} />
             <View pointerEvents="none" style={s.raceHud}>
@@ -118,8 +133,11 @@ function RaceCockpit() {
                 <View style={[s.marker, s.markerRival, { left: `${Math.min(100, race.rivalX / distance * 100)}%` }]} />
                 <View style={[s.marker, s.markerPlayer, { left: `${race.x / distance * 100}%` }]} />
               </View>
-              <Copy style={s.clock}>{race.elapsed.toFixed(2)} sn</Copy>
+              <Copy testID="drag-clock" style={s.clock}>{race.elapsed.toFixed(2)} sn</Copy>
             </View>
+            {race.warning !== undefined && <View pointerEvents="none" style={s.warning}>
+              <Copy accessibilityLiveRegion="polite" testID="drag-question-warning" style={s.warningText}>Nitro sorusu {Math.ceil(race.warning)}</Copy>
+            </View>}
             {race.phase === 'ready' && <View style={s.center}>
               <Action style={s.primary} onPress={() => setRace(startRace)}>
                 <Feather name="flag" color={c.page} size={18} /><Copy style={s.primaryLabel}>Yarışa başla</Copy>
@@ -138,10 +156,13 @@ function RaceCockpit() {
                 <Copy style={s.code}>{prompt.prefix}<Copy style={s.blank}>___</Copy>{prompt.suffix}</Copy>
                 <View style={s.options}>
                   {prompt.choices.map((choice) => <Action key={choice} style={s.option} accessibilityLabel={operators[choice] ?? choice}
-                    onPress={() => setRace((previous) => answerDrag(previous, round, choice))}>
+                    onPress={() => pick(choice)}>
                     <Copy style={s.primaryLabel}>{choice}</Copy>
                   </Action>)}
                 </View>
+                <Action onPress={() => setRace((previous) => answerDrag(previous, round, undefined, true))}>
+                  <Copy style={s.eventText}>Pas geç</Copy>
+                </Action>
               </View>
             </View>}
             {race.phase === 'finish' && <View style={s.overlay}>
@@ -149,7 +170,8 @@ function RaceCockpit() {
                 <Copy accessibilityRole="header" style={s.eventTitle}>{race.won ? 'Yarışı kazandın!' : 'Yarış bitti'}</Copy>
                 <Copy style={s.eventText}>{race.elapsed.toFixed(2)} sn · En iyi {shownBest?.toFixed(2)} sn</Copy>
                 <View style={s.options}>
-                  <Action style={s.option} onPress={() => restart(round)}><Copy style={s.primaryLabel}>Tekrar yarış</Copy></Action>
+                  <Action style={s.option} onPress={() => restart(round)}><Copy style={s.primaryLabel}>Yeniden oyna</Copy></Action>
+                  <GameReviewLink answers={analysis.answers} />
                   <Action style={s.option} onPress={() => restart((round + 1) % opponents.length)}><Copy style={s.primaryLabel}>Sonraki rakip</Copy></Action>
                 </View>
               </View>
@@ -158,7 +180,7 @@ function RaceCockpit() {
           <View style={s.cockpit}>
             <View style={s.pedalColumn}>
               <Action accessibilityLabel="Gaz pedalı" accessibilityValue={{ text: throttle ? 'Basılı' : 'Bırakıldı' }}
-                disabled={race.phase === 'ready' || race.phase === 'finish'} style={[s.pedal, throttle && s.pedalDown]}
+                disabled={race.phase !== 'race' && race.phase !== 'countdown'} style={[s.pedal, throttle && s.pedalDown]}
                 onPressIn={() => setGas(true)} onPressOut={() => setGas(false)}>
                 <View style={s.grips}><View style={s.grip} /><View style={s.grip} /><View style={s.grip} /></View>
                 <Copy style={s.controlText}>GAZ</Copy>
@@ -245,6 +267,9 @@ const s = StyleSheet.create({
   nitroWash: { ...StyleSheet.absoluteFill, backgroundColor: '#28D4E221', borderWidth: 2, borderColor: '#5AE5EF9C' },
   raceHud: { position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', gap: 10, alignItems: 'center' },
   progress: { height: 19, backgroundColor: '#111C2CE5', flex: 1, borderRadius: 7, paddingHorizontal: 4 },
+  warning: { position: 'absolute', top: 38, alignSelf: 'center', paddingVertical: 5, paddingHorizontal: 13,
+    backgroundColor: c.page, borderRadius: 8, borderWidth: 1, borderColor: c.amber },
+  warningText: { color: c.amber, fontFamily: fonts.black, fontSize: 15, fontVariant: ['tabular-nums'] },
   midpoint: { position: 'absolute', left: '50%', top: 3, bottom: 3, width: 1, backgroundColor: c.muted },
   marker: { position: 'absolute', width: 10, height: 4, marginLeft: -4, borderRadius: 2 },
   markerRival: { top: 4, backgroundColor: c.aqua },

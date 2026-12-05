@@ -17,6 +17,10 @@ test('two dart players get three turns and separate bonus questions', async ({ p
   await page.getByRole('button', { name: 'Pas geç' }).click();
   await orange.click();
   await blue.click();
+  await page.getByRole('button', { name: 'Oyun özeti' }).click();
+  await expect(page.getByLabel('Doğru 1', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Yanlış 0', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Kapat', exact: true }).click();
   await page.getByRole('button', { name: 'Rövanş' }).click();
   await expect(orange).toBeVisible();
 });
@@ -52,4 +56,7 @@ test('basket accepts a swipe and grants a sixth shot for correct Python', async 
   await page.getByRole('button', { name: 'Devam et' }).click();
   await expect(page.getByText('3 / 6', { exact: true })).toBeVisible();
   await expect(page.getByText('Bir atış daha kazandın!')).toBeVisible();
+  for (let i = 0; i < 3; i++) await shot.click();
+  await page.getByRole('button', { name: 'Oyun özeti' }).click();
+  await expect(page.getByLabel('Doğru 1', { exact: true })).toBeVisible();
 });

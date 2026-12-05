@@ -37,7 +37,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/storage.test.mjs tests/treasure.test.mjs tests/kitchen.test.mjs tests/dance.test.mjs tests/launch.test.mjs tests/farm.test.mjs tests/lessons.test.mjs tests/cargo.test.mjs tests/greenhouse.test.mjs tests/playground.test.mjs tests/railRunner.test.mjs tests/golf.test.mjs tests/dragRace.test.mjs tests/izArena.test.mjs tests/bulutParkuru.test.mjs",
+    "test": "node --test tests/storage.test.mjs tests/treasure.test.mjs tests/kitchen.test.mjs tests/dance.test.mjs tests/launch.test.mjs tests/farm.test.mjs tests/lessons.test.mjs tests/cargo.test.mjs tests/greenhouse.test.mjs tests/playground.test.mjs tests/railRunner.test.mjs tests/golf.test.mjs tests/dragRace.test.mjs tests/izArena.test.mjs tests/bulutParkuru.test.mjs tests/stickFight.test.mjs",
     "test:e2e": "playwright test",
     "export:web": "expo export --platform web"
   },

@@ -1,3 +1,4 @@
+import { GameReviewLink, useGameReview } from '../../components/GameReview';
 import { useEffect, useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,7 +11,12 @@ import { colors, fonts } from '../../theme';
 
 export default function GamePreviewScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
-  const game = findGame(typeof id === 'string' ? id : undefined);
+  const gameId = typeof id === 'string' ? id : undefined;
+  return <GamePreview key={gameId} id={gameId} />;
+}
+
+function GamePreview({ id }: { id?: string }) {
+  const game = findGame(id);
   const { session, recordVisit, completeDemo } = useSession();
   const [saveError, setSaveError] = useState(false);
   const [selection, setSelection] = useState<{ gameId: string; index: number } | null>(null);
@@ -19,6 +25,7 @@ export default function GamePreviewScreen() {
   const selectedOption = selection && selection.gameId === gameId ? selection.index : null;
   const isCompleted = !!(gameId && session.completed_game_ids.includes(gameId));
   const isCorrect = !!(game && selectedOption === game.correctIndex);
+  const analysis = useGameReview(!!game);
 
   useEffect(() => {
     if (!gameId) return;
@@ -32,6 +39,9 @@ export default function GamePreviewScreen() {
 
   async function pickOption(index: number) {
     if (!game) return;
+    analysis.record({ label: game.concept, correct: index === game.correctIndex,
+      caption: `${game.challengePrompt} Sen “${game.options[index]}” seçtin. Doğru cevap “${game.options[game.correctIndex]}”. ${game.explanation}`,
+      code: game.code });
     setSelection({ gameId: game.id, index });
     if (index === game.correctIndex) {
       try {
@@ -123,6 +133,7 @@ export default function GamePreviewScreen() {
                     <Copy style={styles.tryAgain}>Yaklaştın! Yukarıdaki kod satırına tekrar bakıp başka bir seçenek dene.</Copy>
                   )}
 
+                  {selectedOption !== null && <GameReviewLink answers={analysis.answers} />}
                   {(isCorrect || isCompleted) && (
                     <View style={styles.successPanel}>
                       <Copy style={styles.successText}>{game.successMessage}</Copy>

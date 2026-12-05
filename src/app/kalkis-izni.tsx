@@ -1,3 +1,4 @@
+import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -55,6 +56,7 @@ export default function LaunchScreen() {
   const highlighted = run?.status === 'error' ? run.line
     : !playing && run?.status === 'check' ? run.conditionLine : selected?.line;
   const lines = source.split('\n');
+  const analysis = useGameReview(!playing && !lesson.intro);
 
   useEffect(() => {
     let active = true;
@@ -102,6 +104,12 @@ export default function LaunchScreen() {
   function start() {
     if (playing) return;
     const result = runLaunchPython(source, checks);
+    const missed = result.status === 'check' ? result.cases.find((item) => !item.passed) : undefined;
+    const caption = result.status === 'error' ? guidance[result.error] : missed
+      ? `%${missed.energy} pil denemesinde sınır koşulunu gözden geçir. Sınırın kendisi de kalkış için yeterli.`
+      : undefined;
+    analysis.record({ label: 'Kalkış kontrolü', correct: result.status === 'complete', caption,
+      attempt: reviewExcerpt(source, result.status === 'error' ? result.line : result.conditionLine) });
     setRun(result);
     setSaveFailed(false);
     if (result.status === 'error') {
@@ -212,6 +220,7 @@ export default function LaunchScreen() {
                 </Action>
               </View>
               {inEditor && feedback}
+              {!!run && !playing && <GameReviewLink answers={analysis.answers} />}
               {saveFailed && (
                 <Action onPress={() => { void completeDemo(LAUNCH_GAME_ID).then(() => setSaveFailed(false))
                   .catch(() => setSaveFailed(true)); }} style={styles.retry}>

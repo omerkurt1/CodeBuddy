@@ -1,3 +1,4 @@
+import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -64,6 +65,7 @@ export default function KitchenScreen() {
   const step = playing ? run?.steps[cursor] : undefined;
   const displayed = cursor + (step ? 1 : 0);
   const served = !playing && run?.status === 'served';
+  const analysis = useGameReview(!playing);
   const failed = !playing && (run?.status === 'error' || run?.status === 'recipe');
   const activeLine = step?.line ?? (failed ? run.line : undefined);
   const lines = source.split('\n');
@@ -116,6 +118,7 @@ export default function KitchenScreen() {
 
   function changeLevel(next: KitchenLevel) {
     if (next === level || playing || saving || (next === 'sushi' && !pizzaDone)) return;
+    analysis.reset();
     setLevel(next);
     reset(kitchenLevels[next].starter);
     setHint(false);
@@ -125,6 +128,12 @@ export default function KitchenScreen() {
   function startRun() {
     if (playing || saving) return;
     const result = runKitchenPython(level, source);
+    const caption = result.status === 'error' ? errorText[result.error] : result.status === 'recipe'
+      ? result.expected ? `Bu adımda ${result.expected}() çalışmalı.` : 'Sipariş hazırdı. Sondaki komutu kaldır.'
+      : 'Tarifte eksik kalan adımı tamamla.';
+    analysis.record({ label: level === 'pizza' ? 'Pizza siparişi' : 'Sushi siparişi',
+      correct: result.status === 'served', caption, attempt: reviewExcerpt(source, 'line' in result ? result.line : undefined),
+      code: result.status === 'recipe' && result.expected ? result.expected + '()' : undefined });
     setCursor(0);
     setSaveError(false);
     setRun(result);
@@ -144,11 +153,14 @@ export default function KitchenScreen() {
   else if (served) feedback = level === 'pizza' ? 'Pizza hazır!' : 'Sushi hazır. İki siparişi de tamamladın!';
 
   const status = (
+    <>
     <View style={[styles.feedback, failed && styles.feedbackError, served && styles.feedbackSuccess]}>
       <Feather name={failed ? 'alert-circle' : served ? 'check-circle' : 'info'} size={19}
         color={failed ? colors.coral : served ? colors.mint : colors.soft} />
       <Copy accessibilityRole={failed ? 'alert' : undefined} accessibilityLiveRegion="polite" style={styles.feedbackText}>{feedback}</Copy>
     </View>
+    {!!run && !playing && <GameReviewLink answers={analysis.answers} />}
+    </>
   );
 
   return (

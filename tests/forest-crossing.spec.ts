@@ -23,6 +23,6 @@ for (const method of ['Oyuna gir', 'Misafir olarak oyna']) {
     await expect(page.getByRole('button', { name: 'Atölye', exact: true })).toHaveCount(0);
     const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
     await expect(scene.locator(reduced ? 'img[src*="orman-kucak"]' : 'img[src*="orman-gecisi"]')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Demo Oyun Örnekleri' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bir oyun seç' })).toBeVisible();
   });
 }

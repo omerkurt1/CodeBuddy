@@ -1,13 +1,15 @@
+import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import atlas from '../../assets/bulut-parkuru/atlas.json';
-import { LessonIntroScreen, useReducedLessonMotion } from '../components/LessonIntro';
+import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
+import { LifeQuestion } from '../components/LifeQuestion';
 import { Action, Copy } from '../components/ui';
 import { advanceDuck, cloudLesson, finishX, ground, islands, newDuckRun, obstacles, requestJump, reviveDuck, sceneHeight, stars, type Runner } from '../data/bulutParkuru';
 import { fonts } from '../theme';
@@ -25,17 +27,16 @@ const art = {
   sign: require('../../assets/bulut-parkuru/sign.webp'),
   duck: require('../../assets/bulut-parkuru/ducky.webp'),
 };
-const intro = { background: art.sky, actor: require('../../assets/bulut-parkuru/cover.webp') };
 const c = { page: '#E7F5FC', ink: '#152E48', inkSoft: '#385570', blue: '#15556F', white: '#FAFEFF', line: '#AACFDB', peach: '#FFE29E', code: '#143851' };
 
 export default function BulutParkuru() {
-  const [entered, setEntered] = useState(false);
-  if (!entered) return <LessonIntroScreen lesson={cloudLesson} scene={intro} worldText="Bulut Parkuru"
-    nextLabel="Parkura geç" backLabel="Oyunlar" enter={() => setEntered(true)} back={() => router.replace('/oyunlar')} />;
-  return <DuckRun />;
+  const learning = useArcadeLesson(cloudLesson, 'Parkura geç');
+  const foreground = useGameForeground();
+  if (learning.intro) return learning.intro;
+  return <DuckRun active={foreground && !learning.paused} review={learning.review} remember={learning.remember} />;
 }
 
-function DuckRun() {
+function DuckRun({ active, review, remember }: { active: boolean; review: React.ReactNode; remember: () => void }) {
   const viewport = useWindowDimensions();
   const [game, setGame] = useState(newDuckRun);
   const [loaded, setLoaded] = useState(Platform.OS !== 'web');
@@ -45,8 +46,9 @@ function DuckRun() {
   const width = Math.max(240, Math.min(viewport.width - 22, 960, wide ? (viewport.height - 190) * 2.24 : Infinity));
   const logicalWidth = wide ? 640 : 390;
   const height = width / logicalWidth * sceneHeight;
-  const playing = game.phase === 'run';
-  const running = playing || game.phase === 'revive';
+  const playing = active && game.phase === 'run';
+  const running = active && (playing || game.phase === 'revive');
+  const analysis = useGameReview(active && game.phase === 'question');
 
   useEffect(() => {
     if (!running) return;
@@ -80,6 +82,8 @@ function DuckRun() {
   return (
     <SafeAreaView style={s.page}>
       <StatusBar style="dark" />
+      {review}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={[s.shell, { width }]}>
           <View style={s.top}>
@@ -92,6 +96,12 @@ function DuckRun() {
               <Copy style={s.starNumber}>{game.stars.length}</Copy>
             </View>
           </View>
+          <RememberLesson onPress={remember} ink={c.blue} />
+          {game.phase === 'question' && <LifeQuestion record={analysis.record} prompt="Tırnak içindeki 1’i tam sayıya çevir." code={'can = can + ___("1")'}
+            answer="int" feedback="Tırnak içindeki 1 bir metin. Toplamadan önce sayıya çevirmelisin."
+            hints={['Python, tırnak içindeki rakamı metin gibi okur. Tam sayı elde etmek için türünü değiştir.',
+              '"4" bir metindir. int("4") ise 4 sayısını verir.']}
+            resolve={(value) => setGame((state) => reviveDuck(state, value))} />}
           <View style={[s.stage, { height }]} testID="bulut-stage">
             {Platform.OS === 'web' ? <Canvas game={game} width={width} height={height} logicalWidth={logicalWidth}
               reduced={reduced} ready={setLoaded} failed={setLoadError} /> : <NativeScene game={game} width={width} logicalWidth={logicalWidth} reduced={reduced} />}
@@ -109,26 +119,17 @@ function DuckRun() {
                   </Action>}
             </View>}
             {game.phase === 'revive' && <View style={s.center} pointerEvents="none">
-              <Copy style={s.status}>Bir can daha · {Math.max(1, Math.ceil(1.35 - game.elapsed))}</Copy>
+              <Copy style={s.status}>int() işe yaradı. Ördek bir can kazandı!</Copy>
             </View>}
-            {(game.phase === 'question' || game.phase === 'won' || game.phase === 'lost') && <View style={s.shade}>
-              {game.phase === 'question' ? <View style={s.dialog} accessibilityViewIsModal>
-                <Copy accessibilityRole="header" style={s.dialogTitle}>Bir can daha</Copy>
-                <Copy style={s.body}>Tırnak içindeki 1’i tam sayıya çevir.</Copy>
-                <Copy style={s.source}>{'can = can + '}<Copy style={s.blank}>___</Copy>{'("1")'}</Copy>
-                <View style={s.options}>
-                  {(['int', 'str'] as const).map((choice) => <Action key={choice} style={s.choice}
-                    onPress={() => setGame((state) => reviveDuck(state, choice))}>
-                    <Copy style={s.actionLabel}>{choice}</Copy>
-                  </Action>)}
-                </View>
-              </View> : <View style={s.dialog}>
+            {(game.phase === 'won' || game.phase === 'lost') && <View style={s.shade}>
+              <View style={s.dialog}>
                 <Copy accessibilityRole="header" style={s.dialogTitle}>{game.phase === 'won' ? 'Finişe ulaştın!' : 'Koşu bitti'}</Copy>
                 <Copy style={s.body}>{game.wrong ? 'int() ile metni tam sayıya çevirebilirsin.' : `${game.stars.length} / ${stars.length} yıldız topladın.`}</Copy>
-                <Action style={s.primary} onPress={() => setGame({ ...newDuckRun(), phase: 'run' })}>
-                  <Feather name="rotate-ccw" size={17} color={c.ink} /><Copy style={s.actionLabel}>Yeniden koş</Copy>
+                <GameReviewLink answers={analysis.answers} />
+                <Action style={s.primary} onPress={() => { analysis.reset(); setGame({ ...newDuckRun(), phase: 'run' }); }}>
+                  <Feather name="rotate-ccw" size={17} color={c.ink} /><Copy style={s.actionLabel}>Yeniden oyna</Copy>
                 </Action>
-              </View>}
+              </View>
             </View>}
           </View>
           <View style={s.bottom}>
@@ -142,6 +143,7 @@ function DuckRun() {
           </View>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

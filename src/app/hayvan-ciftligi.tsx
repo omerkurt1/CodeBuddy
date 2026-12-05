@@ -1,3 +1,4 @@
+import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -43,6 +44,7 @@ export default function FarmScreen() {
   const active = run?.steps[played];
   const done = run?.steps.slice(0, played).map((part) => part.command) ?? [];
   const won = run?.status === 'served' && !active;
+  const analysis = useGameReview(!active);
   const failed = !active && (run?.status === 'error' || run?.status === 'recipe');
   const line = active?.line ?? (failed ? run.line : undefined);
   const lines = source.split('\n');
@@ -74,6 +76,12 @@ export default function FarmScreen() {
 
   function start() {
     const result = runFarmPython(source);
+    const correct = result.status === 'served';
+    const caption = result.status === 'error' ? messages[result.error] : result.status === 'recipe'
+      ? result.expected ? `Sırada ${result.expected}() var.` : 'Bakım listesi tamam. Fazla komutu çıkar.'
+      : 'Bakım sırasındaki eksik adımı tamamla.';
+    analysis.record({ label: 'Sabah bakımı', correct, caption, attempt: reviewExcerpt(source, 'line' in result ? result.line : undefined),
+      code: result.status === 'recipe' && result.expected ? result.expected + '()' : undefined });
     setPlayed(0);
     setRun(result);
     setSaveError(false);
@@ -92,8 +100,11 @@ export default function FarmScreen() {
   else if (run?.status === 'unfinished') feedback = 'Bakım yarım kaldı. Listede sıradaki hayvanı kontrol et.';
 
   const status = (
+    <>
     <Copy accessibilityRole={failed ? 'alert' : undefined} accessibilityLiveRegion="polite"
       style={[styles.feedback, failed && styles.feedbackError, won && styles.feedbackWon]}>{feedback}</Copy>
+    {!!run && !active && <GameReviewLink answers={analysis.answers} />}
+    </>
   );
 
   return (

@@ -1,3 +1,4 @@
+import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -10,10 +11,6 @@ import { Action, Copy } from '../components/ui';
 import { greenhouseLesson, greenhousePlants, greenhouseRounds, greenhouseStart, greenhouseStarter, moistureGoal, moistureMax, runGreenhousePython } from '../data/greenhouse';
 import { fonts } from '../theme';
 
-const lessonScene = {
-  background: require('../../assets/greenhouse/scene.webp'),
-  actor: require('../../assets/greenhouse/flower-4.webp'),
-};
 
 const color = {
   page: '#E9F6EF', paper: '#FBFFFC', ink: '#142F28', muted: '#3A5A4D', line: '#A9CCBC',
@@ -40,6 +37,7 @@ export default function GreenhouseScreen() {
   const frame = run?.frames[cursor];
   const snapshot = frame ?? run?.frames.at(-1) ?? greenhouseStart(round);
   const outcome = running ? undefined : run;
+  const analysis = useGameReview(!running && lesson === 'game');
   const weather = round.weather[snapshot.day - 1];
   const bestWater = best[roundIndex];
 
@@ -63,6 +61,9 @@ export default function GreenhouseScreen() {
 
   function play() {
     const evaluation = runGreenhousePython(source, round);
+    analysis.record({ label: 'Sulama planı', correct: evaluation.success,
+      caption: evaluation.success ? undefined : evaluation.error,
+      attempt: reviewExcerpt(source, evaluation.success ? undefined : evaluation.line) });
     setCursor(0);
     setRun(evaluation);
     if (!wide && evaluation.frames.length) {
@@ -72,6 +73,7 @@ export default function GreenhouseScreen() {
   }
 
   function chooseRound(index: number) {
+    analysis.reset();
     setRoundIndex(index);
     setRun(undefined);
     setCursor(0);
@@ -80,8 +82,8 @@ export default function GreenhouseScreen() {
   if (lesson !== 'game') {
     const reviewing = lesson === 'review';
     const enter = () => setLesson('game');
-    return <LessonIntroScreen lesson={greenhouseLesson} scene={lessonScene} worldText="Sera Nöbeti"
-      nextLabel={reviewing ? 'Oyuna dön' : 'Oyuna geç'} backLabel={reviewing ? 'Koda dön' : 'Oyunlar'}
+    return <LessonIntroScreen lesson={greenhouseLesson}
+      reviewing={reviewing} nextLabel={reviewing ? 'Oyuna dön' : 'Oyuna geç'} backLabel={reviewing ? 'Koda dön' : 'Oyunlar'}
       enter={enter} back={reviewing ? enter : () => router.replace('/oyunlar')} />;
   }
 
@@ -105,6 +107,7 @@ export default function GreenhouseScreen() {
           {outcome.line ? `${outcome.line}. satır. ` : ''}{outcome.error}
         </Copy>
       )}
+      <GameReviewLink answers={analysis.answers} />
       <Action onPress={() => chooseRound((roundIndex + 1) % greenhouseRounds.length)}
         focusColor={color.focus} style={[styles.outline, styles.next]} accessibilityLabel="Sonraki sera turu">
         <Copy style={styles.outlineText}>Sonraki tur</Copy>

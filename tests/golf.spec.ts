@@ -24,11 +24,12 @@ async function putt(page: Page, fraction: number, touch: boolean) {
 test('controlled shots stay in play and full power applies the answer to the locked shot', async ({ page }, info) => {
   await page.goto('/oyunlar');
   await page.getByRole('button', { name: 'Çek Bırak Golf’ü oyna' }).click();
-  await expect(page.getByRole('heading', { name: 'Tam güç vuruşu nasıl değişir?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Sahaya çık' }).click();
+  await expect(page.getByRole('heading', { name: 'Selam, ben Buddy!' })).toBeVisible();
+  await page.getByRole('button', { name: 'Oyuna geç' }).click();
   const touch = info.project.name !== 'desktop';
   await putt(page, .89, touch);
   await expect(page.getByRole('heading', { name: 'Top delikte!' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tam güç!' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Sonraki saha' }).click();
   await expect(page.getByText('2/3 · Taşlı Viraj', { exact: true })).toBeVisible();

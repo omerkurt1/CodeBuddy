@@ -1,0 +1,25 @@
+Paper Doll Starter (Free) - license (same terms as Cozy Sampler 01, Edwin approved 2026-11-16, inbox #521; free Lite packs approved 2026-11-17)
+Copyright (c) 2026 E.S. Wave Group LLC. All art is original and hand-made in code. No AI was used.
+
+E.S. Wave Group LLC keeps the copyright. Buying gives you a license to USE the assets, not ownership of them.
+
+You MAY:
+- use these assets in any number of your own games and apps, free or commercial, on any platform, and sell
+  those games and apps;
+- edit, recolor, resize and combine them inside your projects;
+- show them in trailers, screenshots, store pages and videos of your projects;
+- let your teammates use them while working on your project.
+
+You MAY NOT:
+- sell, share or give away the assets themselves, as they are or edited, anywhere: in another asset pack,
+  template, tileset, sprite sheet, "starter kit", stock-art site or asset store (they must be built into a
+  finished game or app that players play, not something others can pull the art out of to reuse);
+- put the assets on products as the product itself: printed merchandise (shirts, stickers, posters, prints),
+  NFTs, or any other item whose main value is our artwork;
+- use them in logos or trademarks;
+- claim you made them, or remove this license from copies you keep;
+- use them to train or fine-tune AI models.
+
+If you break these terms, your license ends and you must stop using the assets.
+Credit is appreciated but not required: "Paper Doll Starter (Free) by E.S. Wave Group".
+The assets are provided as is, without warranty.

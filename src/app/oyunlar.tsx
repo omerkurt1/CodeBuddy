@@ -3,15 +3,19 @@ import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, Copy, ErrorMessage, Wordmark } from '../components/ui';
+import { BuddySprite } from '../components/BuddySprite';
 import { GameTile, tileWidth } from '../components/GameTile';
+import { useReducedLessonMotion } from '../components/LessonIntro';
 import { LessonTrack } from '../components/LessonTrack';
+import { Action, Copy, ErrorMessage, Wordmark } from '../components/ui';
 import {
   findGame,
   games,
   type DifficultyLevel,
   type ProgrammingLanguage,
 } from '../data/games';
+import { lessonIds, type LessonId } from '../data/lessonIds';
+import { lessons } from '../data/lessons';
 import { DANCE_GAME_ID, FARM_GAME_ID, LAUNCH_GAME_ID, PIZZA_GAME_ID, SUSHI_GAME_ID, TREASURE_GAME_ID } from '../data/storage';
 import { useSession } from '../SessionProvider';
 import { colors, fonts } from '../theme';
@@ -19,7 +23,29 @@ import { colors, fonts } from '../theme';
 const LANGUAGES: ('Tümü' | ProgrammingLanguage)[] = ['Tümü', 'Python', 'JavaScript', 'C'];
 const DIFFICULTIES: ('Hepsi' | DifficultyLevel)[] = ['Hepsi', 'Kolay', 'Orta', 'Zor'];
 
+const p = {
+  ground: '#FFFFFF',
+  stage: '#4E3426',
+  card: '#4E3426',
+  line: '#6E4C3A',
+  depth: '#321F15',
+  trackBg: '#321F15',
+  secondaryBtn: '#4E3426',
+  accent: '#E84C22',
+  accentDepth: '#B53412',
+  onAccent: '#FFFFFF',
+  focus: '#E84C22',
+  groundInk: '#2E1D14',
+  groundMuted: '#634A3C',
+  cardInk: '#FFF9F4',
+  cardMuted: '#E0CFC4',
+  shadowOpacity: 0.6,
+} as const;
+
+type StoreTab = 'vitrin' | 'rota' | 'arsiv';
+
 const gallery = [
+  ['/stil-atolyesi', 'Stil Atölyesi', 'Stil Atölyesi’ni oyna', 'Python · Listeler', require('../../assets/stil-atolyesi/cover.webp'), 'peach', true],
   ['/mahalle-kargo', 'Mahalle Kargo', 'Mahalle Kargo’yu oyna', 'Python · Döngüler ve koşullar', require('../../assets/cargo/town.webp'), 'mint'],
   ['/sera-nobeti', 'Sera Nöbeti', 'Sera Nöbeti’ni oyna', 'Python · Döngüler ve koşullar', require('../../assets/greenhouse/cover.webp'), 'mint'],
   ['/oda-atolyesi', 'Oda Atölyesi', 'Oda Atölyesi’ni oyna', 'Python · Listeler ve döngüler', require('../../assets/playground/room.webp'), 'sky'],
@@ -38,14 +64,64 @@ const gallery = [
   ['/hayvan-ciftligi', 'Hayvan Çiftliği', 'Hayvan Çiftliği’ni oyna', 'Python · Fonksiyon çağrıları', require('../../assets/farm/cover.webp'), 'mint'],
 ] as const;
 
+type GalleryEntry = (typeof gallery)[number];
+type GalleryRoute = GalleryEntry[0];
+
+const galleryByRoute = Object.fromEntries(gallery.map((item) => [item[0], item])) as Record<GalleryRoute, GalleryEntry>;
+
+const shelves: { id: string; title: string; subtitle: string; routes: readonly GalleryRoute[] }[] = [
+  {
+    id: 'build',
+    title: 'İnşa Et ve Tasarla',
+    subtitle: 'Karakter, mahalle, sera ve oda kurarak kodla.',
+    routes: ['/stil-atolyesi', '/mahalle-kargo', '/sera-nobeti', '/oda-atolyesi', '/kod-mutfagi'],
+  },
+  {
+    id: 'speed',
+    title: 'Hız ve Refleks',
+    subtitle: 'Yarış, ray, parkur ve arena oyunlarıyla pratik yap.',
+    routes: ['/drag-yarisi', '/ray-kosusu', '/bulut-parkuru', '/iz-arenasi', '/cizgi-arenasi'],
+  },
+  {
+    id: 'arcade',
+    title: 'Arcade ve Macera',
+    subtitle: 'Kısa bulmacalar, spor ve klasik macera oyunları.',
+    routes: ['/hazine-avcisi', '/cek-birak-golf', '/kalkis-izni', '/hayvan-ciftligi', '/dans-kombosu', '/iki-kisilik-dart', '/basket-atma'],
+  },
+];
+
+function openLesson(id: LessonId) {
+  if (id === 'ilk-kod') router.push({ pathname: '/hazine-avcisi', params: { lesson: id } });
+  else if (id === 'kalkis-kosulu') router.push({ pathname: '/kalkis-izni', params: { lesson: id } });
+  else if (id === 'dans-dongusu') router.push({ pathname: '/dans-kombosu', params: { lesson: id } });
+  else router.push({ pathname: '/python-dersi/[id]', params: { id } });
+}
+
 export default function LibraryScreen() {
   const { width } = useWindowDimensions();
+  const reduced = useReducedLessonMotion();
+  const [tab, setTab] = useState<StoreTab>('vitrin');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const lessonTop = useRef(0);
   const [languageFilter, setLanguageFilter] = useState<'Tümü' | ProgrammingLanguage>('Tümü');
   const [difficultyFilter, setDifficultyFilter] = useState<'Hepsi' | DifficultyLevel>('Hepsi');
   const [error, setError] = useState('');
   const { session, logout } = useSession();
+
+  const tilePalette = {
+    paper: p.card,
+    ink: p.cardInk,
+    muted: p.cardMuted,
+    line: p.line,
+    depth: p.depth,
+    forest: p.accent,
+    onAccent: p.onAccent,
+    focus: p.focus,
+  };
+  const brandPalette = {
+    ink: p.groundInk,
+    accent: p.accent,
+    onAccent: p.onAccent,
+  };
 
   const treasureCompleted = session.completed_game_ids.includes(TREASURE_GAME_ID);
   const launchCompleted = session.completed_game_ids.includes(LAUNCH_GAME_ID);
@@ -54,7 +130,13 @@ export default function LibraryScreen() {
   const kitchenCompleted = [PIZZA_GAME_ID, SUSHI_GAME_ID]
     .filter((id) => session.completed_game_ids.includes(id)).length;
   const lastGame = findGame(session.last_game_id ?? undefined);
-  const completion: Partial<Record<(typeof gallery)[number][0], boolean>> = {
+  const doneLessons = session.completed_lesson_ids;
+  const nextLesson = lessonIds.find((id) => !doneLessons.includes(id));
+  const lessonRatio = Math.min(1, doneLessons.length / lessonIds.length);
+  const compact = width < 640;
+  const shelfCardWidth = width >= 900 ? 228 : 186;
+
+  const completion: Partial<Record<GalleryRoute, boolean>> = {
     '/hazine-avcisi': treasureCompleted, '/dans-kombosu': danceCompleted, '/kalkis-izni': launchCompleted,
     '/hayvan-ciftligi': farmCompleted, '/kod-mutfagi': kitchenCompleted === 2,
   };
@@ -64,6 +146,23 @@ export default function LibraryScreen() {
     const diffOk = difficultyFilter === 'Hepsi' || game.difficulty === difficultyFilter;
     return langOk && diffOk;
   });
+
+  const heroPrimaryLabel = lastGame
+    ? `Devam et: ${lastGame.title}`
+    : nextLesson
+      ? `Sıradaki ders: ${lessons[nextLesson].title}`
+      : 'Hazine Avcısı’nı oyna';
+
+  function handleHeroPlay() {
+    if (lastGame) router.push({ pathname: '/oyun/[id]', params: { id: lastGame.id } });
+    else if (nextLesson) openLesson(nextLesson);
+    else router.push('/hazine-avcisi');
+  }
+
+  function openRouteTab() {
+    setTab('rota');
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
 
   async function handleLogout() {
     setError('');
@@ -76,152 +175,318 @@ export default function LibraryScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.page}>
+    <SafeAreaView style={[styles.page, { backgroundColor: p.ground }]} testID="galeri-paleti">
       <ScrollView ref={scroll} contentContainerStyle={styles.scroll}>
-        <View
-          style={styles.container}
-        >
+        <View style={styles.container}>
           <View style={styles.header}>
-            <Action accessibilityLabel="Giriş sayfasına dön" onPress={() => router.replace('/')}>
-              <Wordmark small />
+            <Action focusColor={p.focus} accessibilityLabel="Giriş sayfasına dön" onPress={() => router.replace('/')}>
+              <Wordmark small palette={brandPalette} />
             </Action>
 
             <View style={styles.headerRight}>
               {session.auth_mode === 'member' && session.user_name ? (
-                <View style={styles.sessionChip}>
-                  <Feather name="user" size={15} color={colors.teal} />
-                  <Copy style={styles.sessionText}>{session.user_name}</Copy>
+                <View style={[styles.sessionChip, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
+                  <Feather name="user" size={15} color={p.accent} />
+                  <Copy style={[styles.sessionText, { color: p.cardInk }]}>{session.user_name}</Copy>
                   <Action
-                    accessibilityLabel="Çıkış Yap"
+                    focusColor={p.accent} accessibilityLabel="Çıkış Yap"
                     onPress={() => { void handleLogout(); }}
                     style={styles.sessionAction}
                   >
-                    <Copy style={styles.sessionActionText}>Çıkış</Copy>
+                    <Copy style={[styles.sessionActionText, { color: p.accent }]}>Çıkış</Copy>
                   </Action>
                 </View>
               ) : (
                 <Action
-                  accessibilityLabel="Misafir oturumu, üye ol sayfasına git"
+                  focusColor={p.focus} accessibilityLabel="Misafir oturumu, üye ol sayfasına git"
                   onPress={() => router.push('/karsilama')}
-                  style={styles.sessionChip}
+                  style={[styles.sessionChip, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
+                  pressedStyle={styles.chipPressed}
                 >
-                  <Feather name="compass" size={15} color={colors.teal} />
-                  <Copy style={styles.sessionText}>Misafir · Üye Ol</Copy>
+                  <Feather name="compass" size={15} color={p.accent} />
+                  <Copy style={[styles.sessionText, { color: p.cardInk }]}>Misafir, Üye Ol</Copy>
                 </Action>
               )}
 
               <Action
-                accessibilityLabel="Nasıl keşfederim?"
+                focusColor={p.focus} accessibilityLabel="Nasıl keşfederim?"
                 onPress={() => router.push('/yardim')}
-                style={styles.help}
+                style={[styles.help, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
+                pressedStyle={styles.chipPressed}
               >
-                <Feather name="help-circle" size={22} color={colors.ink} />
+                <Feather name="help-circle" size={22} color={p.cardInk} />
               </Action>
             </View>
           </View>
 
-          <View style={styles.intro}>
-            <Copy accessibilityRole="header" style={[styles.title, width >= 900 && styles.wideTitle]}>
-              Bir oyun seç
-            </Copy>
-            <Copy style={styles.subtitle}>
-              Merak ettiğin oyunu aç veya öğrenme rotasında sırayla ilerle.
-            </Copy>
-          </View>
-
-          <View style={styles.galleryHead}>
-            <Copy accessibilityRole="header" style={styles.sectionTitle}>Oyun Alanı</Copy>
-            <Action onPress={() => scroll.current?.scrollTo({ y: lessonTop.current, animated: false })}>
-              <Copy style={styles.jumpLink}>Öğrenme rotasına git</Copy>
-            </Action>
-          </View>
-          <View style={styles.gallery}>
-            {gallery.map(([route, title, label, topic, art, tint, contain]) => (
-              <GameTile key={route} label={(completion[route] ? title + ', tamamlandı. Tekrar oyna' : label) + ', ' + topic}
-                title={title} topic={topic} art={art} tint={colors[tint]} contain={contain} completed={completion[route]}
-                width={tileWidth(width)} onPress={() => router.push(route)} />
-            ))}
-          </View>
-          <View onLayout={({ nativeEvent }) => { lessonTop.current = nativeEvent.layout.y; }}>
-            <LessonTrack />
-          </View>
-          <View style={styles.filtersBlock}>
-            <View style={styles.filterGroup}>
-              <Copy style={styles.filterGroupLabel}>Dil</Copy>
-              <View style={styles.chipsRow}>
-                {LANGUAGES.map((lang) => {
-                  const active = languageFilter === lang;
-                  return (
-                    <Action
-                      key={lang}
-                      accessibilityLabel={`Dil filtresi: ${lang}`}
-                      onPress={() => setLanguageFilter(lang)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Copy style={[styles.chipLabel, active && styles.chipLabelActive]}>{lang}</Copy>
-                    </Action>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.filterGroup}>
-              <Copy style={styles.filterGroupLabel}>Kolaylık</Copy>
-              <View style={styles.chipsRow}>
-                {DIFFICULTIES.map((diff) => {
-                  const active = difficultyFilter === diff;
-                  return (
-                    <Action
-                      key={diff}
-                      accessibilityLabel={`Zorluk filtresi: ${diff}`}
-                      onPress={() => setDifficultyFilter(diff)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Copy style={[styles.chipLabel, active && styles.chipLabelActive]}>{diff}</Copy>
-                    </Action>
-                  );
-                })}
-              </View>
+          <View style={styles.topControls}>
+            <View style={[styles.tabBar, { backgroundColor: p.stage, borderColor: p.line, borderBottomColor: p.depth }]}>
+              {([
+                ['vitrin', 'Vitrin', gallery.length],
+                ['rota', 'Öğrenme Rotası', lessonIds.length],
+                ['arsiv', 'Tüm Arşiv', games.length],
+              ] as const).map(([id, label, count]) => {
+                const active = tab === id;
+                return (
+                  <Action
+                    key={id}
+                    accessibilityLabel={`${label} sekmesi`}
+                    aria-selected={active}
+                    accessibilityState={{ selected: active }}
+                    focusColor={p.focus}
+                    onPress={() => setTab(id)}
+                    pressedStyle={styles.tabPressed}
+                    style={[
+                      styles.tabItem,
+                      active && { backgroundColor: p.accent },
+                    ]}
+                  >
+                    <Copy style={[styles.tabLabel, { color: active ? p.onAccent : p.cardInk }]}>{label}</Copy>
+                    <View style={[
+                      styles.tabCount,
+                      { backgroundColor: active ? 'rgba(255,255,255,0.22)' : p.trackBg },
+                    ]}>
+                      <Copy style={[styles.tabCountText, { color: active ? p.onAccent : p.cardInk }]}>{count}</Copy>
+                    </View>
+                  </Action>
+                );
+              })}
             </View>
           </View>
-
-          {lastGame && (
-            <Action
-              accessibilityLabel={`Son baktığın oyun ${lastGame.title}, devam et`}
-              onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: lastGame.id } })}
-              style={styles.recent}
-            >
-              <Feather name="clock" size={16} color={colors.muted} />
-              <Copy style={styles.recentText}>
-                Son baktığın demo: <Copy style={styles.recentTitle}>{lastGame.title}</Copy>
-              </Copy>
-              <Feather name="chevron-right" size={17} color={colors.teal} />
-            </Action>
-          )}
 
           {!!error && <ErrorMessage message={error} />}
 
-          {filteredGames.length === 0 ? (
-            <View style={styles.emptyBox}>
-              <Copy style={styles.emptyTitle}>Bu filtreye uygun örnek bulunamadı.</Copy>
-              <Action
-                onPress={() => {
-                  setLanguageFilter('Tümü');
-                  setDifficultyFilter('Hepsi');
-                }}
-                style={styles.resetButton}
-              >
-                <Copy style={styles.resetLabel}>Tüm oyunları göster</Copy>
-              </Action>
-            </View>
-          ) : (
-            <View style={styles.gallery}>
-              {filteredGames.map((game) => (
-                <GameTile key={game.id} label={`${game.title}, ${game.language}, ${game.difficulty}. Demoyu aç, ${game.concept}`}
-                  title={game.title} topic={game.language + ' · ' + game.concept} art={game.image as number} tint={colors[game.tint]}
-                  completed={session.completed_game_ids.includes(game.id)} width={tileWidth(width)}
-                  onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: game.id } })} />
+          {tab === 'vitrin' && (
+            <View style={styles.tabPanel}>
+              <View style={[styles.hero, compact && styles.heroCompact, { backgroundColor: p.stage, borderColor: p.line, borderBottomColor: p.depth }]}>
+                <View style={styles.heroMain}>
+                  <Copy accessibilityRole="header" style={[styles.title, width >= 900 && styles.wideTitle, { color: p.cardInk }]}>
+                    Bir oyun seç
+                  </Copy>
+                  <Copy style={[styles.subtitle, { color: p.cardMuted }]}>
+                    Merak ettiğin oyunu aç veya öğrenme rotasında sırayla ilerle.
+                  </Copy>
+
+                  <View style={styles.progressBlock}>
+                    <View style={styles.progressLabels}>
+                      <Copy style={[styles.progressText, { color: p.cardMuted }]}>Öğrenme rotası ilerlemesi</Copy>
+                      <Copy style={[styles.progressCount, { color: p.accent }]}>{doneLessons.length} / {lessonIds.length} ders</Copy>
+                    </View>
+                    <View
+                      style={[styles.progressTrack, { backgroundColor: p.trackBg, borderColor: p.line }]}
+                      accessible
+                      accessibilityLabel={`${lessonIds.length} dersten ${doneLessons.length} tanesi tamamlandı`}
+                    >
+                      <View style={[styles.progressFill, { width: `${Math.round(lessonRatio * 100)}%`, backgroundColor: p.accent }]} />
+                    </View>
+                  </View>
+
+                  <View style={styles.heroActions}>
+                    <Action
+                      accessibilityLabel={heroPrimaryLabel}
+                      focusColor={p.focus}
+                      onPress={handleHeroPlay}
+                      style={[styles.primaryCta, { backgroundColor: p.accent, borderColor: p.accent, borderBottomColor: p.accentDepth }]}
+                      pressedStyle={styles.primaryCtaPressed}
+                    >
+                      <Feather name="play" size={17} color={p.onAccent} />
+                      <Copy style={[styles.primaryCtaLabel, { color: p.onAccent }]}>{heroPrimaryLabel}</Copy>
+                    </Action>
+
+                    <Action
+                      accessibilityLabel="Öğrenme rotasına git"
+                      style={[styles.jumpButton, { backgroundColor: p.secondaryBtn, borderColor: p.line, borderBottomColor: p.depth }]}
+                      pressedStyle={styles.chipPressed}
+                      focusColor={p.focus}
+                      onPress={openRouteTab}
+                    >
+                      <Feather name="compass" size={16} color={p.accent} />
+                      <Copy style={[styles.jumpLink, { color: p.cardInk }]}>Öğrenme rotasına git</Copy>
+                    </Action>
+                  </View>
+                </View>
+
+                <View style={[styles.heroBuddy, compact && styles.heroBuddyCompact]}>
+                  <View style={[styles.buddyShadow, { backgroundColor: p.depth, opacity: p.shadowOpacity }]} aria-hidden />
+                  <BuddySprite
+                    size={compact ? 96 : 128}
+                    wearHat
+                    motion={reduced ? undefined : 'greet'}
+                    label="Kapibara Buddy"
+                  />
+                </View>
+              </View>
+
+              {shelves.map((shelf) => (
+                <View key={shelf.id} style={styles.shelf}>
+                  <View style={styles.shelfHead}>
+                    <View style={styles.shelfTitles}>
+                      <Copy accessibilityRole="header" style={[styles.sectionTitle, { color: p.groundInk }]}>
+                        {shelf.title}
+                      </Copy>
+                      <Copy style={[styles.shelfSubtitle, { color: p.groundMuted }]}>
+                        {shelf.subtitle}
+                      </Copy>
+                    </View>
+                    <Copy style={[styles.sectionMeta, { color: p.accent }]}>{shelf.routes.length} oyun</Copy>
+                  </View>
+
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.shelfTrack}
+                  >
+                    {shelf.routes.map((route) => {
+                      const [, title, label, topic, art, tint, contain] = galleryByRoute[route];
+                      return (
+                        <GameTile
+                          key={route}
+                          palette={tilePalette}
+                          label={(completion[route] ? title + ', tamamlandı. Tekrar oyna' : label) + ', ' + topic}
+                          title={title}
+                          topic={topic}
+                          art={art}
+                          tint={contain ? '#F2F4F6' : colors[tint]}
+                          contain={contain}
+                          completed={completion[route]}
+                          width={shelfCardWidth}
+                          onPress={() => router.push(route)}
+                        />
+                      );
+                    })}
+                  </ScrollView>
+                </View>
               ))}
+            </View>
+          )}
+
+          {tab === 'rota' && (
+            <View style={styles.tabPanel}>
+              <LessonTrack palette={tilePalette} ink={p.groundInk} muted={p.groundMuted} accent={p.accent} />
+            </View>
+          )}
+
+          {tab === 'arsiv' && (
+            <View style={styles.tabPanel}>
+              <View style={styles.shelfHead}>
+                <View style={styles.shelfTitles}>
+                  <Copy accessibilityRole="header" style={[styles.sectionTitle, { color: p.groundInk }]}>
+                    Tüm Kodlama Demoları
+                  </Copy>
+                  <Copy style={[styles.shelfSubtitle, { color: p.groundMuted }]}>
+                    Dile veya zorluk seviyesine göre filtrele.
+                  </Copy>
+                </View>
+                <Copy style={[styles.sectionMeta, { color: p.accent }]}>{filteredGames.length} örnek</Copy>
+              </View>
+
+              <View style={styles.filtersBlock}>
+                <View style={styles.filterGroup}>
+                  <Copy style={[styles.filterGroupLabel, { color: p.groundInk }]}>Dil</Copy>
+                  <View style={styles.chipsRow}>
+                    {LANGUAGES.map((lang) => {
+                      const active = languageFilter === lang;
+                      return (
+                        <Action
+                          key={lang}
+                          accessibilityLabel={`Dil filtresi: ${lang}`}
+                          onPress={() => setLanguageFilter(lang)}
+                          focusColor={p.focus}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: active ? p.accent : p.card,
+                              borderColor: active ? p.accent : p.line,
+                              borderBottomColor: active ? p.accentDepth : p.depth,
+                            },
+                          ]}
+                          pressedStyle={styles.chipPressed}
+                        >
+                          <Copy style={[styles.chipLabel, { color: active ? p.onAccent : p.cardInk }]}>{lang}</Copy>
+                        </Action>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.filterGroup}>
+                  <Copy style={[styles.filterGroupLabel, { color: p.groundInk }]}>Kolaylık</Copy>
+                  <View style={styles.chipsRow}>
+                    {DIFFICULTIES.map((diff) => {
+                      const active = difficultyFilter === diff;
+                      return (
+                        <Action
+                          key={diff}
+                          accessibilityLabel={`Zorluk filtresi: ${diff}`}
+                          onPress={() => setDifficultyFilter(diff)}
+                          focusColor={p.focus}
+                          style={[
+                            styles.chip,
+                            {
+                              backgroundColor: active ? p.accent : p.card,
+                              borderColor: active ? p.accent : p.line,
+                              borderBottomColor: active ? p.accentDepth : p.depth,
+                            },
+                          ]}
+                          pressedStyle={styles.chipPressed}
+                        >
+                          <Copy style={[styles.chipLabel, { color: active ? p.onAccent : p.cardInk }]}>{diff}</Copy>
+                        </Action>
+                      );
+                    })}
+                  </View>
+                </View>
+              </View>
+
+              {lastGame && (
+                <Action
+                  accessibilityLabel={`Son baktığın oyun ${lastGame.title}, devam et`}
+                  onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: lastGame.id } })}
+                  focusColor={p.focus}
+                  style={[styles.recent, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
+                  pressedStyle={styles.chipPressed}
+                >
+                  <Feather name="clock" size={16} color={p.cardMuted} />
+                  <Copy style={[styles.recentText, { color: p.cardMuted }]}>
+                    Son baktığın demo: <Copy style={[styles.recentTitle, { color: p.cardInk }]}>{lastGame.title}</Copy>
+                  </Copy>
+                  <Feather name="chevron-right" size={17} color={p.accent} />
+                </Action>
+              )}
+
+              {filteredGames.length === 0 ? (
+                <View style={[styles.emptyBox, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
+                  <Copy style={[styles.emptyTitle, { color: p.cardInk }]}>Bu filtreye uygun örnek bulunamadı.</Copy>
+                  <Action
+                    onPress={() => {
+                      setLanguageFilter('Tümü');
+                      setDifficultyFilter('Hepsi');
+                    }}
+                    focusColor={p.accent}
+                    style={[styles.resetButton, { backgroundColor: p.accent, borderColor: p.accent, borderBottomColor: p.accentDepth }]}
+                    pressedStyle={styles.primaryCtaPressed}
+                  >
+                    <Copy style={[styles.resetLabel, { color: p.onAccent }]}>Tüm oyunları göster</Copy>
+                  </Action>
+                </View>
+              ) : (
+                <View style={styles.gallery}>
+                  {filteredGames.map((game) => (
+                    <GameTile
+                      palette={tilePalette}
+                      key={game.id}
+                      label={`${game.title}, ${game.language}, ${game.difficulty}. Demoyu aç, ${game.concept}`}
+                      title={game.title}
+                      topic={game.language + ' · ' + game.concept}
+                      art={game.image as number}
+                      tint={colors[game.tint]}
+                      completed={session.completed_game_ids.includes(game.id)}
+                      width={tileWidth(width)}
+                      onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: game.id } })}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -231,11 +496,11 @@ export default function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#EDF7F3' },
-  scroll: { paddingHorizontal: 22, paddingBottom: 36, flexGrow: 1 },
+  page: { flex: 1 },
+  scroll: { paddingHorizontal: 20, paddingBottom: 44, flexGrow: 1 },
   container: { width: '100%', maxWidth: 980, alignSelf: 'center' },
   header: {
-    minHeight: 86,
+    minHeight: 78,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -247,83 +512,170 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 48,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 14,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
   },
-  sessionText: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
+  sessionText: { fontFamily: fonts.bold, fontSize: 14 },
   sessionAction: { minHeight: 36, paddingLeft: 6, justifyContent: 'center' },
-  sessionActionText: { fontFamily: fonts.extraBold, fontSize: 13, color: colors.teal },
+  sessionActionText: { fontFamily: fonts.extraBold, fontSize: 13 },
   help: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     borderRadius: 14,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  intro: { paddingTop: 14, paddingBottom: 20, gap: 6 },
-  title: { fontFamily: fonts.black, fontSize: 32, lineHeight: 40, letterSpacing: -0.8, color: colors.ink },
-  wideTitle: { fontSize: 40, lineHeight: 48 },
-  subtitle: { color: colors.muted, fontSize: 16, lineHeight: 24 },
-  gallery: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '1.3%', rowGap: 12, marginBottom: 20 },
-  galleryHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 10 },
-  sectionTitle: { fontFamily: fonts.black, fontSize: 25, lineHeight: 31, color: colors.ink },
-  jumpLink: { fontFamily: fonts.extraBold, fontSize: 14, color: colors.teal },
-  filtersBlock: { gap: 12, marginBottom: 20 },
-  filterGroup: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
-  filterGroupLabel: { fontFamily: fonts.extraBold, fontSize: 14, color: colors.ink, minWidth: 68 },
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
+  topControls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 2,
+    marginBottom: 18,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    maxWidth: '100%',
+    gap: 6,
+    padding: 5,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+  },
+  tabItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 11,
+  },
+  tabPressed: { opacity: 0.9, transform: [{ translateY: 1 }] },
+  tabLabel: { fontFamily: fonts.extraBold, fontSize: 14 },
+  tabCount: {
+    minWidth: 22,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabCountText: { fontFamily: fonts.black, fontSize: 11, fontVariant: ['tabular-nums'] },
+  tabPanel: { gap: 24 },
+  hero: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 18,
+    padding: 22,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderBottomWidth: 5,
+  },
+  heroCompact: { padding: 16, gap: 14 },
+  heroMain: { flex: 1, minWidth: 210, gap: 10 },
+  title: { fontFamily: fonts.black, fontSize: 32, lineHeight: 38, letterSpacing: -0.7 },
+  wideTitle: { fontSize: 40, lineHeight: 46 },
+  subtitle: { fontSize: 16, lineHeight: 23, maxWidth: 540 },
+  progressBlock: { gap: 6, marginTop: 2, maxWidth: 420 },
+  progressLabels: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  progressText: { fontFamily: fonts.bold, fontSize: 13 },
+  progressCount: { fontFamily: fonts.extraBold, fontSize: 13, fontVariant: ['tabular-nums'] },
+  progressTrack: { height: 10, borderRadius: 999, borderWidth: 1, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 999 },
+  heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  primaryCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     minHeight: 48,
     paddingHorizontal: 16,
     borderRadius: 14,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+  },
+  primaryCtaPressed: { borderBottomWidth: 2, transform: [{ translateY: 2 }], opacity: 0.96 },
+  primaryCtaLabel: { fontFamily: fonts.black, fontSize: 14 },
+  jumpButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+  },
+  jumpLink: { fontFamily: fonts.extraBold, fontSize: 14 },
+  heroBuddy: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 6 },
+  heroBuddyCompact: { alignSelf: 'center' },
+  buddyShadow: { position: 'absolute', bottom: 4, width: '72%', height: 10, borderRadius: 999 },
+  shelf: { gap: 10 },
+  shelfHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    columnGap: 12,
+    rowGap: 4,
+  },
+  shelfTitles: { gap: 2, flex: 1, minWidth: 200 },
+  sectionTitle: { fontFamily: fonts.black, fontSize: 23, lineHeight: 28 },
+  shelfSubtitle: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
+  sectionMeta: { fontFamily: fonts.extraBold, fontSize: 14, fontVariant: ['tabular-nums'] },
+  shelfTrack: { flexDirection: 'row', gap: 12, paddingVertical: 4, paddingRight: 4 },
+  filtersBlock: { gap: 12 },
+  filterGroup: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
+  filterGroupLabel: { fontFamily: fonts.extraBold, fontSize: 14, minWidth: 68 },
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipActive: {
-    backgroundColor: colors.teal,
-    borderColor: colors.teal,
-  },
-  chipLabel: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
-  chipLabelActive: { color: colors.white, fontFamily: fonts.extraBold },
+  chipPressed: { borderBottomWidth: 1, transform: [{ translateY: 2 }], opacity: 0.96 },
+  chipLabel: { fontFamily: fonts.extraBold, fontSize: 14 },
   recent: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 18,
-    minHeight: 48,
+    minHeight: 46,
     paddingHorizontal: 14,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     alignSelf: 'flex-start',
   },
-  recentText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  recentTitle: { color: colors.ink, fontFamily: fonts.bold, fontSize: 14 },
+  recentText: { fontSize: 14, lineHeight: 20 },
+  recentTitle: { fontFamily: fonts.bold, fontSize: 14 },
+  gallery: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '1.3%', rowGap: 14 },
   emptyBox: {
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 16,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+    borderRadius: 18,
     padding: 28,
     alignItems: 'center',
     gap: 14,
   },
-  emptyTitle: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
+  emptyTitle: { fontFamily: fonts.bold, fontSize: 16 },
   resetButton: {
+    minHeight: 46,
     paddingHorizontal: 18,
-    borderRadius: 12,
-    backgroundColor: colors.teal,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
   },
-  resetLabel: { fontFamily: fonts.bold, fontSize: 14, color: colors.white },
+  resetLabel: { fontFamily: fonts.black, fontSize: 14 },
 });

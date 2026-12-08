@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { Modal, Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   advanceRunner, answerEvent, answers, approach, eventDuration, jumpDuration, railWarningDuration, retrySection,
@@ -13,6 +13,7 @@ import {
 import { fonts } from '../theme';
 import { useArcadeLesson, useGameForeground, useReducedLessonMotion } from './LessonIntro';
 import { Action, Copy } from './ui';
+import { MenuButton } from './MenuButton';
 
 const art = {
   background: require('../../assets/playground/rails.webp'),
@@ -51,9 +52,11 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
   const [state, setState] = useState(startRunner);
   const [field, setField] = useState({ width: 0, height: 0 });
   const reduced = useReducedLessonMotion();
-  const ticking = active && state.phase !== 'crash' && state.phase !== 'finish';
+  const [paused, setPaused] = useState(false);
+  const playing = active && !paused;
+  const ticking = playing && state.phase !== 'crash' && state.phase !== 'finish';
   const isEvent = state.phase === 'event' || state.phase === 'feedback';
-  const analysis = useGameReview(active && state.phase === 'event');
+  const analysis = useGameReview(playing && state.phase === 'event');
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   function touchStart({ nativeEvent }: GestureResponderEvent) {
@@ -90,7 +93,7 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
   }, [ticking]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || !active) return;
+    if (Platform.OS !== 'web' || !playing) return;
     function input(event: KeyboardEvent) {
       const move = event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right'
         : event.key === 'ArrowUp' || (event.code === 'Space' && event.target === document.body) ? 'jump' : undefined;
@@ -100,7 +103,7 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
     }
     window.addEventListener('keydown', input);
     return () => window.removeEventListener('keydown', input);
-  }, [state.phase, active]);
+  }, [state.phase, playing]);
 
   const { width, height } = field;
   const current = Math.max(0, Math.floor(state.world / 75));
@@ -124,6 +127,15 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
     <View style={styles.page}>
       <StatusBar hidden />
       {review}
+      {paused && <Modal visible transparent onRequestClose={() => setPaused(false)}>
+        <View style={styles.pauseShade}>
+          <View style={styles.pausePanel}>
+            <Copy accessibilityRole="header" style={styles.eventTitle}>Oyun duraklatıldı</Copy>
+            <MenuButton label="Koşuya dön" icon="play" primary onPress={() => setPaused(false)} />
+            <MenuButton label="Oyunlar" icon="arrow-left" onPress={() => router.replace('/oyunlar')} />
+          </View>
+        </View>
+      </Modal>}
       <View testID="rail-course" style={styles.field}
         onLayout={({ nativeEvent: { layout } }) => setField({ width: layout.width, height: layout.height })}>
         <Image source={art.background} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
@@ -167,12 +179,11 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
           onTouchStart={touchStart} onTouchEnd={touchEnd} onTouchCancel={() => { touch.current = null; }} />}
         <SafeAreaView pointerEvents="box-none" style={styles.hud} edges={['top', 'bottom']}>
           <View style={styles.top}>
-            <Action onPress={() => router.replace('/oyunlar')} style={styles.back} accessibilityLabel="Oyunlar">
-              <Feather name="arrow-left" size={21} color={palette.ice} />
-            </Action>
-            <Action onPress={remember} style={styles.back} accessibilityLabel="Konuyu hatırla">
-              <Feather name="book-open" size={18} color={palette.ice} />
-            </Action>
+            <View style={styles.menuButtons}>
+              <MenuButton label="Oyunlar" icon="arrow-left" onPress={() => router.replace('/oyunlar')} iconOnly />
+              <MenuButton label="Konuyu hatırla" icon="book-open" onPress={remember} iconOnly />
+              {steering && <MenuButton label="Duraklat" icon="pause" onPress={() => setPaused(true)} iconOnly />}
+            </View>
             <Copy testID="rail-section" style={styles.section}>{state.section === 3 ? 'Son düzlük' : `Parkur ${state.section + 1} / 3`}</Copy>
             <View style={styles.score} accessibilityLabel={`${state.score} yıldız`}>
               <Feather name="star" color={palette.amber} size={18} /><Copy style={styles.scoreText}>{state.score}</Copy>
@@ -221,11 +232,9 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
           {(state.phase === 'crash' || state.phase === 'finish') && <View style={styles.event}>
             <Copy accessibilityRole="header" style={styles.eventTitle}>{state.phase === 'finish' ? 'Finiş!' : 'Engelle karşılaştın'}</Copy>
             <Copy style={styles.eventText}>{state.phase === 'finish' ? `${state.score} yıldız topladın.` : 'Aynı parkuru yeniden dene.'}</Copy>
-            <Action onPress={state.phase === 'finish' ? reset : () => setState(retrySection)} style={styles.restart}>
-              <Copy style={styles.optionText}>{state.phase === 'finish' ? 'Yeniden koş' : 'Parkuru tekrar dene'}</Copy>
-              <Feather name="rotate-ccw" size={18} color={palette.navy} />
-            </Action>
-            <GameReviewLink answers={analysis.answers} />
+            <MenuButton label={state.phase === 'finish' ? 'Yeniden koş' : 'Parkuru tekrar dene'} icon="rotate-ccw"
+              onPress={state.phase === 'finish' ? reset : () => setState(retrySection)} primary />
+            <GameReviewLink answers={analysis.answers} primary={false} />
           </View>}
         </SafeAreaView>
       </View>
@@ -240,10 +249,13 @@ const styles = StyleSheet.create({
   warning: { position: 'absolute', zIndex: 2, top: 58, alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 5, backgroundColor: palette.navy, borderRadius: 8 },
   eventShade: { backgroundColor: '#10243E45' },
   hud: { ...StyleSheet.absoluteFill, justifyContent: 'space-between' },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14 },
-  back: { width: 46, alignItems: 'center', borderRadius: 14, backgroundColor: palette.shadow },
-  section: { color: palette.ice, backgroundColor: palette.shadow, paddingVertical: 8, paddingHorizontal: 15, borderRadius: 13,
-    overflow: 'hidden', fontSize: 16, fontFamily: fonts.black },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 5, padding: 9 },
+  menuButtons: { flexDirection: 'row', gap: 4 },
+  section: { color: palette.ice, backgroundColor: palette.shadow, paddingVertical: 8, paddingHorizontal: 7, borderRadius: 13,
+    overflow: 'hidden', fontSize: 14, fontFamily: fonts.black },
+  pauseShade: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 18, backgroundColor: '#101C18B8' },
+  pausePanel: { width: '100%', maxWidth: 312, gap: 10, padding: 18, borderRadius: 15,
+    backgroundColor: '#20312D', borderWidth: 1, borderColor: '#76938A' },
   score: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 55, padding: 10, borderRadius: 14, backgroundColor: palette.shadow },
   scoreText: { color: palette.ice, fontFamily: fonts.black, fontSize: 16 },
   sleeper: { position: 'absolute', backgroundColor: '#F6CE93', borderRadius: 3 },
@@ -270,5 +282,4 @@ const styles = StyleSheet.create({
   options: { flexDirection: 'row', gap: 7 },
   option: { flex: 1, alignItems: 'center', backgroundColor: palette.amber, borderRadius: 9 },
   optionText: { color: palette.navy, fontSize: 18, fontFamily: fonts.black },
-  restart: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: palette.amber, borderRadius: 9 },
 });

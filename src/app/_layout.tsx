@@ -26,7 +26,8 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   const [artwork, artworkError] = useAssets([
-    require('../../assets/sahil-kapibara.png'),
+    require('../../assets/lesson-mascots/buddy-pixel-beach.webp'),
+    require('../../assets/lesson-mascots/buddy-pixel.webp'),
     require('../../assets/oyun-pusula.png'),
     require('../../assets/oyun-dalga.png'),
     require('../../assets/oyun-kale.png'),
@@ -75,6 +76,7 @@ export default function RootLayout() {
           <Stack.Screen name="cek-birak-golf" options={{ title: 'CodeBuddy | Çek Bırak Golf' }} />
           <Stack.Screen name="drag-yarisi" options={{ title: 'CodeBuddy | Drag Yarışı' }} />
           <Stack.Screen name="iz-arenasi" options={{ title: 'CodeBuddy | İz Arenası' }} />
+          <Stack.Screen name="stil-atolyesi" options={{ title: "CodeBuddy | Stil Atölyesi" }} />
           <Stack.Screen name="cizgi-arenasi" options={{ title: "CodeBuddy | Çizgi Arenası" }} />
           <Stack.Screen name="bulut-parkuru" options={{ title: 'CodeBuddy | Bulut Parkuru' }} />
           <Stack.Screen name="iki-kisilik-dart" options={{ title: 'CodeBuddy | İki Kişilik Dart' }} />

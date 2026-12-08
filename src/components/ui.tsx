@@ -21,10 +21,11 @@ export function Copy({ style, ...props }: TextProps) {
 type ActionProps = Omit<PressableProps, 'style' | 'children'> & {
   style?: StyleProp<ViewStyle>;
   focusColor?: string;
+  pressedStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
 };
 
-export function Action({ children, style, focusColor, disabled, ...props }: ActionProps) {
+export function Action({ children, style, focusColor, pressedStyle, disabled, ...props }: ActionProps) {
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
 
@@ -42,7 +43,7 @@ export function Action({ children, style, focusColor, disabled, ...props }: Acti
         styles.action,
         style,
         hovered && styles.hovered,
-        pressed && styles.pressed,
+        pressed && (pressedStyle ?? styles.pressed),
         focused && Platform.OS === 'web' && [styles.focused, { outlineColor: focusColor ?? colors.focus }],
         disabled && styles.disabled,
       ]}
@@ -69,14 +70,14 @@ export function PrimaryButton({
   );
 }
 
-export function Wordmark({ small = false }: { small?: boolean }) {
+export function Wordmark({ small = false, palette }: { small?: boolean; palette?: { ink: string; accent: string; onAccent: string } }) {
   return (
     <View style={styles.brandRow} accessible accessibilityLabel="CodeBuddy">
-      <View style={[styles.brandBadge, small && styles.smallBrandBadge]}>
-        <Feather name="compass" size={small ? 17 : 20} color={colors.sand} />
+      <View style={[styles.brandBadge, small && styles.smallBrandBadge, palette && { backgroundColor: palette.accent }]}>
+        <Feather name="compass" size={small ? 17 : 20} color={palette?.onAccent ?? colors.sand} />
       </View>
-      <Text style={[styles.wordmark, small && styles.smallWordmark]}>
-        Code<Text style={styles.brandAccent}>Buddy</Text>
+      <Text style={[styles.wordmark, small && styles.smallWordmark, palette && { color: palette.ink }]}>
+        Code<Text style={[styles.brandAccent, palette && { color: palette.accent }]}>Buddy</Text>
       </Text>
     </View>
   );

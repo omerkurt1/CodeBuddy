@@ -11,22 +11,26 @@ import type { LessonId } from '../data/lessonIds';
 import { lessons } from '../data/lessons';
 import { fonts } from '../theme';
 import { Action, Copy } from './ui';
+import { MenuButton } from './MenuButton';
+import { BuddySprite } from './BuddySprite';
 
 const colors = {
-  wall: '#546D65', floor: '#8D7457', baseboard: '#5F4C3E', board: '#20312D',
-  text: '#F6F4DB', muted: '#C5E6D8', mint: '#D4F091', chalk: '#EBD29D',
-  ink: '#25332E', outline: '#AFAF8C', error: '#FFD0BF',
+  sky: '#8ED9E4', board: '#20312D',
+  text: '#FFFFFF', muted: '#C5E6D8', mint: '#D4F091', chalk: '#EBD29D',
+  outline: '#AFAF8C', error: '#FFD0BF',
 };
 const classroom = {
-  board: require('../../assets/lesson-classroom/blackboard.webp'),
-  desk: require('../../assets/lesson-classroom/teachers-desk.webp'),
-  trashcan: require('../../assets/lesson-classroom/trashcan.webp'),
+  beach: require('../../assets/lesson-mascots/buddy-pixel-beach.webp'),
+  lounger: require('../../assets/lesson-classroom/sahil-sezlong.webp'),
 };
+const webGlassStyle = Platform.OS === 'web'
+  ? ({
+      backdropFilter: 'blur(3.5px) saturate(1.18)',
+      WebkitBackdropFilter: 'blur(3.5px) saturate(1.18)',
+      boxShadow: '0px 10px 22px rgba(48, 30, 12, 0.34), inset 0 0 0 1.5px rgba(255, 255, 255, 0.30)',
+    } as Record<string, string>)
+  : undefined;
 const chalkFont = { CaveatBold: require('../../assets/lesson-classroom/Caveat-Bold.ttf') };
-const buddy = {
-  greet: require('../../assets/lesson-mascots/buddy-greet.webp'),
-  nod: require('../../assets/lesson-mascots/buddy-nod.webp'),
-};
 type Lesson = { topic: string; intro: string; examples: readonly string[]; captions: readonly string[]; attempts?: readonly string[] };
 export function useGameForeground() {
   const [foreground, setForeground] = useState(() => AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
@@ -161,17 +165,15 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
   const [step, setStep] = useState(reviewing ? 0 : -1);
   const [writing, setWriting] = useState({ step: -1, lines: 0 });
   const [chalkLoaded] = useFonts(chalkFont);
-  const [frame, setFrame] = useState(0);
   const { width } = useWindowDimensions();
   const [entrance] = useState(() => new Animated.Value(1));
   const [lineMotion] = useState(() => new Animated.Value(1));
   const [codeMotion] = useState(() => new Animated.Value(1));
 
   const small = width < 600;
-  const mascotSize = small ? Math.min(202, width * .56) : Math.min(284, width * .31);
+  const mascotSize = small ? Math.min(180, width * .48) : Math.min(284, width * .31);
   const greeting = step < 0;
   const hasNext = step < lesson.examples.length;
-  const actor = greeting ? buddy.greet : buddy.nod;
   const example = step > 0 ? lesson.examples[step - 1] : undefined;
   const attempt = step > 0 ? lesson.attempts?.[step - 1] : undefined;
   const lineCount = Math.max(example?.split('\n').length ?? 0, attempt?.split('\n').length ?? 0);
@@ -194,8 +196,6 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
       toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web',
     });
     text.start();
-    const start = greeting ? 280 : 90;
-    const frames = Array.from({ length: 12 }, (_, i) => setTimeout(() => setFrame(i), start + i * 66));
     const reveal = Array.from({ length: lineCount }, (_, i) => setTimeout(() => {
       setWriting({ step, lines: i + 1 });
       if (i === 0) {
@@ -203,32 +203,34 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
       }
     }, 270 + i * 115));
     return () => {
-      frames.forEach(clearTimeout);
       reveal.forEach(clearTimeout);
       text.stop();
       codeMotion.stopAnimation();
     };
-  }, [step, reduced, lineMotion, codeMotion, greeting, lineCount]);
+  }, [step, reduced, lineMotion, codeMotion, lineCount]);
 
-  const spriteFrame = reduced ? 0 : frame;
   const text = greeting ? 'İstersen oyundan önce tahtada birlikte küçük bir örnek çözelim.'
     : step === 0 ? lesson.intro : lesson.captions[step - 1];
   const visibleLines = reduced ? lineCount : writing.step === step ? writing.lines : 0;
   const chalk = chalkLoaded ? styles.handwriting : undefined;
   const enterLabel = greeting ? 'Oyuna geç' : nextLabel;
+  const narrowActions = width < 375;
+  const enterButton = <MenuButton label={enterLabel} icon={reviewing ? 'arrow-left' : 'play'}
+    primary={greeting || !hasNext} onPress={enter} disabled={pending} style={narrowActions && styles.fullChoice} />;
   const slide = reduced ? undefined : { transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [105, 0] }) }] };
 
   return <SafeAreaView style={styles.page}>
-    <StatusBar style="light" />
+    <StatusBar style="dark" />
+    <Image source={classroom.beach} accessible={false} contentFit="cover" style={StyleSheet.absoluteFill}
+      testID="lesson-beach" priority="high" />
     <ScrollView contentContainerStyle={styles.scroll}>
-      <Action accessibilityLabel={backLabel} onPress={back} focusColor={colors.mint} style={styles.close}>
-        <Feather name={reviewing ? 'x' : 'arrow-left'} size={22} color={colors.text} />
-      </Action>
+      <MenuButton label={backLabel} icon={reviewing ? 'x' : 'arrow-left'} onPress={back} iconOnly style={styles.close} />
       <View style={styles.stage}>
-        <View pointerEvents="none" style={styles.roomFloor} />
         <View style={styles.scene}>
-          <View style={[styles.board, small && styles.boardSmall]} testID="lesson-blackboard">
-            <Image source={classroom.board} accessible={false} contentFit="fill" style={styles.boardArt} />
+          <View style={[styles.board, small && styles.boardSmall, webGlassStyle]} testID="lesson-blackboard">
+            <View pointerEvents="none" aria-hidden style={styles.glassRim} />
+            <View pointerEvents="none" aria-hidden style={[styles.glassStreak, styles.glassStreakPrimary]} />
+            <View pointerEvents="none" aria-hidden style={[styles.glassStreak, styles.glassStreakSecondary]} />
             <View style={[styles.boardContent, small && styles.boardContentSmall]}>
               <Animated.View accessibilityLiveRegion="polite" style={!reduced && { opacity: lineMotion }}>
                 {step <= 0 && <Copy accessibilityRole="header" style={[styles.title, small && styles.titleSmall, chalk]}>
@@ -250,28 +252,36 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
               </View>}
               {saveFailed && <Copy accessibilityRole="alert" style={styles.error}>İlerlemen kaydedilemedi. Bir daha dene.</Copy>}
               <View style={styles.choices}>
-                {hasNext && <Action style={[styles.choice, styles.choiceLead]} focusColor={colors.text}
-                  onPress={() => { setFrame(0); setStep((value) => Math.min(value + 1, lesson.examples.length)); }}>
-                  <Copy style={[styles.choiceText, styles.leadText]}>{greeting ? 'Buddy’yle hazırlan' : 'Devam et'}</Copy>
-                </Action>}
-                <Action onPress={enter} disabled={pending} focusColor={colors.text} style={[styles.choice, hasNext ? styles.choiceElse : styles.choiceLead]}>
-                  <Copy style={[styles.choiceText, !hasNext && styles.leadText]}>{enterLabel}</Copy>
-                </Action>
+                {greeting && enterButton}
+                {hasNext && <MenuButton label={greeting ? 'Buddy’yle hazırlan' : 'Devam et'}
+                  icon={greeting ? 'book-open' : 'arrow-right'} primary={!greeting} style={narrowActions && styles.fullChoice}
+                  onPress={() => setStep((value) => Math.min(value + 1, lesson.examples.length))} />}
+                {!greeting && enterButton}
               </View>
             </View>
           </View>
-          <View pointerEvents="none" style={[styles.furniture, small && styles.furnitureSmall]}>
-            <Image source={classroom.desk} accessible={false} contentFit="contain" contentPosition="bottom left"
-              style={[styles.desk, small && styles.deskSmall]} />
-            <Image source={classroom.trashcan} accessible={false} contentFit="contain" contentPosition="bottom right"
-              style={[styles.trashcan, small && styles.trashcanSmall]} />
+          <View pointerEvents="none" style={[styles.ground, small && styles.groundSmall]}>
+            <View aria-hidden style={[styles.stand, small && styles.standSmall]} testID="lesson-board-stand">
+              <View style={[styles.standShadow, styles.standLeftShadow]} />
+              <View style={[styles.standShadow, styles.standRightShadow]} />
+              <View style={[styles.standLeg, styles.standLeft]} />
+              <View style={[styles.standLeg, styles.standRight]} />
+              <View style={styles.standRail} />
+            </View>
+            <View aria-hidden style={[styles.lounger, small && styles.loungerSmall]}>
+              <View style={styles.loungerShadow} />
+              <View style={[styles.loungerContact, styles.loungerRearOuter]} testID="lounger-contact-rear" />
+              <View style={[styles.loungerContact, styles.loungerRearInner]} testID="lounger-contact-rear-inner" />
+              <View style={[styles.loungerContact, styles.loungerNearFoot]} testID="lounger-contact-near" />
+              <View style={[styles.loungerContact, styles.loungerFarFoot]} testID="lounger-contact-far" />
+              <Image source={classroom.lounger} accessible={false} contentFit="fill"
+                style={styles.loungerArt} testID="lesson-lounger" />
+            </View>
           </View>
-          <Animated.View pointerEvents="none" testID="lesson-buddy" accessible accessibilityRole="image"
-            accessibilityLabel="Kapibara Buddy" style={[styles.actor, small && styles.actorSmall, { width: mascotSize, height: mascotSize }, slide]}>
-            <Image source={actor} accessible={false} contentFit="fill" style={{
-              position: 'absolute', width: mascotSize * 4, height: mascotSize * 3,
-              left: -(spriteFrame % 4) * mascotSize, top: -Math.floor(spriteFrame / 4) * mascotSize,
-            }} />
+          <Animated.View pointerEvents="none" testID="lesson-buddy" style={[styles.actor, small && styles.actorSmall, slide]}>
+            <View style={styles.actorShadow} aria-hidden />
+            <BuddySprite size={mascotSize} label="Kapibara Buddy" cue={step} wearHat
+              motion={reduced ? undefined : greeting ? 'greet' : 'nod'} />
           </Animated.View>
         </View>
       </View>
@@ -280,46 +290,72 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.wall },
+  page: { flex: 1, backgroundColor: colors.sky },
   scroll: { flexGrow: 1 },
-  close: { width: 52, minHeight: 52, marginLeft: 6, alignItems: 'center', alignSelf: 'flex-start', justifyContent: 'center' },
-  stage: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 22, paddingHorizontal: 12 },
-  roomFloor: { position: 'absolute', height: '26%', left: 0, right: 0, bottom: 0,
-    backgroundColor: colors.floor, borderTopWidth: 9, borderTopColor: colors.baseboard },
+  close: { marginTop: 6, marginLeft: 12, alignSelf: 'flex-start' },
+  stage: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 34, paddingBottom: 28, paddingHorizontal: 12 },
   scene: { width: '100%', maxWidth: 1060, position: 'relative' },
-  board: { position: 'relative', width: '84%', minHeight: 324, justifyContent: 'center', backgroundColor: colors.board,
-    borderRadius: 10, boxShadow: '0px 8px 17px #192C2999', overflow: 'hidden' },
-  boardSmall: { width: '100%', minHeight: 265 },
-  boardArt: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
+  board: { position: 'relative', width: '84%', minHeight: 324, justifyContent: 'center',
+    backgroundColor: 'rgba(12, 46, 56, 0.44)', borderRadius: 14, borderWidth: 10, borderColor: '#7B4E2E',
+    borderTopColor: '#9E6A42', borderBottomColor: '#54331C', overflow: 'hidden', zIndex: 2 },
+  boardSmall: { width: '100%', minHeight: 265, borderWidth: 8 },
+  glassRim: { ...StyleSheet.absoluteFill, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.28)',
+    borderTopColor: 'rgba(255, 255, 255, 0.52)', borderRadius: 4 },
+  glassStreak: { position: 'absolute', top: '-35%', bottom: '-35%', transform: [{ rotate: '-18deg' }] },
+  glassStreakPrimary: { left: '14%', width: '18%', backgroundColor: 'rgba(255, 255, 255, 0.10)' },
+  glassStreakSecondary: { left: '38%', width: '8%', backgroundColor: 'rgba(255, 255, 255, 0.05)' },
   boardContent: { gap: 13, paddingTop: 32, paddingBottom: 35, paddingHorizontal: 46 },
   boardContentSmall: { paddingTop: 26, paddingBottom: 34, paddingHorizontal: 24, gap: 10 },
-  furniture: { height: 150, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  furnitureSmall: { height: 125 },
-  desk: { width: 267, height: 150, marginLeft: 3 },
-  deskSmall: { width: 149, height: 105 },
-  trashcan: { width: 67, height: 88, marginRight: 5 },
-  trashcanSmall: { width: 46, height: 63, marginRight: 0 },
-  actor: { position: 'absolute', right: -8, bottom: 3, overflow: 'hidden' },
-  actorSmall: { right: 19, bottom: -9 },
-  title: { color: colors.text, fontFamily: fonts.black, fontSize: 51, lineHeight: 57, letterSpacing: -.5, marginBottom: 10 },
+  ground: { height: 174 },
+  groundSmall: { height: 176 },
+  stand: { position: 'absolute', left: '27%', width: '30%', top: -6, height: 102, zIndex: 0 },
+  standSmall: { left: '16%', width: '68%', top: -6, height: 66 },
+  standLeg: { position: 'absolute', width: 18, top: 0, bottom: 0, backgroundColor: '#855332',
+    borderLeftWidth: 4, borderLeftColor: '#AE794B', borderRightWidth: 3, borderRightColor: '#59371E',
+    borderBottomWidth: 4, borderBottomColor: '#56351F', borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
+  standLeft: { left: 2, transform: [{ rotate: '4deg' }] },
+  standRight: { right: 2, transform: [{ rotate: '-4deg' }] },
+  standRail: { position: 'absolute', top: '48%', left: 14, right: 14, height: 8, backgroundColor: '#855332',
+    borderTopWidth: 2, borderTopColor: '#AE794B', borderBottomWidth: 2, borderBottomColor: '#59371E' },
+  standShadow: { position: 'absolute', width: 38, height: 8, bottom: -3,
+    borderRadius: 10, backgroundColor: '#8B542466' },
+  standLeftShadow: { left: -9 },
+  standRightShadow: { right: -9 },
+  lounger: { position: 'absolute', width: '24%', maxWidth: 248, minWidth: 158, aspectRatio: 520 / 272, left: 4, bottom: 4, zIndex: 1 },
+  loungerSmall: { width: '46%', maxWidth: 184, minWidth: 140, left: 6, bottom: 6 },
+  loungerArt: { ...StyleSheet.absoluteFill, transform: [{ scaleX: -1 }] },
+  loungerShadow: { position: 'absolute', left: '6%', right: '3%', top: '79%', height: '19%',
+    backgroundColor: '#91562038', borderRadius: 24, transform: [{ rotate: '4.5deg' }] },
+  loungerContact: { position: 'absolute', height: '5.5%', borderRadius: 9, backgroundColor: '#6E3D168C' },
+  // Contact points follow the flipped sprite's four visible feet at any scale.
+  loungerRearOuter: { left: '4%', width: '11%', top: '82.5%' },
+  loungerRearInner: { left: '21%', width: '11%', top: '79%' },
+  loungerNearFoot: { left: '69%', width: '13%', top: '96.5%' },
+  loungerFarFoot: { left: '89%', width: '10%', top: '88.5%' },
+  actor: { position: 'absolute', right: 62, bottom: 3, zIndex: 3 },
+  actorSmall: { right: '4%', bottom: -4 },
+  actorShadow: { position: 'absolute', left: '26%', right: '15%', bottom: 4, height: 8,
+    backgroundColor: '#90592855', borderRadius: 12 },
+  title: { color: colors.text, fontFamily: fonts.black, fontSize: 51, lineHeight: 57, letterSpacing: -.5, marginBottom: 10,
+    textShadowColor: 'rgba(7, 26, 33, 0.72)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   titleSmall: { fontSize: 37, lineHeight: 41, marginBottom: 7 },
   handwriting: { fontFamily: 'CaveatBold' },
-  intro: { color: colors.text, fontFamily: fonts.bold, fontSize: 20, lineHeight: 28, maxWidth: 670 },
+  intro: { color: colors.text, fontFamily: fonts.bold, fontSize: 20, lineHeight: 28, maxWidth: 670,
+    textShadowColor: 'rgba(7, 26, 33, 0.72)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   introSmall: { fontSize: 16, lineHeight: 23 },
   codeSpace: { minHeight: 36 },
   codeLines: { flexDirection: 'row', gap: 18 },
   codeLinesSmall: { flexDirection: 'column', gap: 9 },
-  chalkCode: { flex: 1, minWidth: 0, paddingVertical: 7, paddingHorizontal: 9, borderLeftWidth: 1, borderLeftColor: colors.outline },
-  codeLabel: { color: colors.text, fontFamily: fonts.extraBold, fontSize: 12, marginBottom: 4 },
+  chalkCode: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 11, borderLeftWidth: 3, borderLeftColor: colors.mint,
+    backgroundColor: 'rgba(7, 28, 36, 0.44)', borderRadius: 8 },
+  codeLabel: { color: colors.text, fontFamily: fonts.extraBold, fontSize: 12, marginBottom: 4,
+    textShadowColor: 'rgba(7, 26, 33, 0.72)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   mono: { color: colors.chalk, fontSize: 16, lineHeight: 22,
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'Consolas, monospace' }) },
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'Consolas, monospace' }),
+    textShadowColor: 'rgba(7, 26, 33, 0.72)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   attempt: { color: colors.error },
   choices: { gap: 8, flexDirection: 'row', flexWrap: 'wrap' },
-  choice: { paddingHorizontal: 12, minHeight: 46, justifyContent: 'center', borderRadius: 6 },
-  choiceLead: { backgroundColor: colors.chalk },
-  choiceElse: { borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.board },
-  choiceText: { color: colors.text, fontFamily: fonts.black, fontSize: 15, lineHeight: 20 },
-  leadText: { color: colors.ink },
+  fullChoice: { width: '100%' },
   error: { color: colors.error, fontFamily: fonts.bold, fontSize: 14 },
   link: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 7, minHeight: 48 },
   linkText: { color: colors.mint, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 19 },

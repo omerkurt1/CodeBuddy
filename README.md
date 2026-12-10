@@ -133,15 +133,9 @@ node tools/giris-animasyonu/render.cjs --forest
 
 ## Mahalle Kargo
 
-Oyunlar sayfasındaki Oyun Alanı bölümünden açılır. Köprünün taşıma sınırını kullanarak Python’daki karşılaştırma, koşul ve liste döngüsünü denersin. Altı teslimat turu vardır. Yeni tura geçince editördeki kod korunur.
+Tarayıcıda bisikletle mahalleyi dolaş, yedi posta kutusuna gazete ulaştır. Virajlarda drift yaparak turbo doldurabilirsin.
 
-Mahalle, yollar, araç ve koli modelleri Kenney’ye, animasyonlu robot Quaternius’a ait. Kaynak modeller CC0 lisanslı. Harita 2160 × 1512 piksel, robotun kayıpsız WebP kareleri 640 × 640 piksel.
-
-Kareleri yeniden üretmek için kaynak ZIP’leri ve koli GLB dosyasını aynı klasöre koy. Python 3.11, `bpy==4.3.0` ve `Pillow` ile komutu çalıştır.
-
-```sh
-python -B tools/cargo/render.py --sources <kaynak-klasoru>
-```
+Oyun yerleşik 3B bisiklet ve sürücüyle çalışır. İsteğe bağlı BMX görünümü için [VOiD1 Gaming bisiklet paketini](https://void1gaming.itch.io/free-low-poly-bike-models) indir. Paketteki FBX dosyasını `public/models/paper-route/bikes.fbx` olarak, `Textures/PBR MetalicRoughness/1024` altındaki dört dokuyu da aynı klasöre `bikes_basecolor.png`, `bikes_metallic.png`, `bikes_normal.png` ve `bikes_roughness.png` adlarıyla yerleştir. Paket lisansı kaynak dosyaların dağıtımına izin vermediği için Git bu dosyaları yerelde tutar. Jacob sürücü modelinin atıf bilgisi `public/models/paper-route/jacob-license.txt` dosyasındadır.
 
 ## Sera Nöbeti
 

@@ -1,6 +1,6 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import Feather from '@expo/vector-icons/Feather';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BuddySprite } from '../components/BuddySprite';
@@ -16,7 +16,15 @@ import {
 } from '../data/games';
 import { lessonIds, type LessonId } from '../data/lessonIds';
 import { lessons } from '../data/lessons';
-import { DANCE_GAME_ID, FARM_GAME_ID, LAUNCH_GAME_ID, PIZZA_GAME_ID, SUSHI_GAME_ID, TREASURE_GAME_ID } from '../data/storage';
+import {
+  DANCE_GAME_ID,
+  FARM_GAME_ID,
+  LAUNCH_GAME_ID,
+  PIZZA_GAME_ID,
+  SUSHI_GAME_ID,
+  TREASURE_GAME_ID,
+  type ClassLeaderboard,
+} from '../data/storage';
 import { useSession } from '../SessionProvider';
 import { colors, fonts } from '../theme';
 
@@ -25,24 +33,27 @@ const DIFFICULTIES: ('Hepsi' | DifficultyLevel)[] = ['Hepsi', 'Kolay', 'Orta', '
 
 const p = {
   ground: '#FFFFFF',
-  stage: '#4E3426',
-  card: '#4E3426',
-  line: '#6E4C3A',
-  depth: '#321F15',
-  trackBg: '#321F15',
-  secondaryBtn: '#4E3426',
+  stage: '#ABBD98',
+  card: '#ABBD98',
+  line: '#8CA177',
+  depth: '#748960',
+  trackBg: '#DCE7D0',
+  secondaryBtn: '#DCE7D0',
+  selfRow: '#EEF4E7',
+  leaderRowBg: 'rgba(255,255,255,0.42)',
   accent: '#E84C22',
   accentDepth: '#B53412',
+  accentInk: '#A92D0E',
   onAccent: '#FFFFFF',
   focus: '#E84C22',
-  groundInk: '#2E1D14',
-  groundMuted: '#634A3C',
-  cardInk: '#FFF9F4',
-  cardMuted: '#E0CFC4',
-  shadowOpacity: 0.6,
+  groundInk: '#233128',
+  groundMuted: '#4C5E50',
+  cardInk: '#1E2B22',
+  cardMuted: '#334538',
+  shadowOpacity: 0.45,
 } as const;
 
-type StoreTab = 'vitrin' | 'rota' | 'arsiv';
+type StoreTab = 'vitrin' | 'rota' | 'arsiv' | 'siralama';
 
 const gallery = [
   ['/stil-atolyesi', 'Stil Atölyesi', 'Stil Atölyesi’ni oyna', 'Python · Listeler', require('../../assets/stil-atolyesi/cover.webp'), 'peach', true],
@@ -99,13 +110,25 @@ function openLesson(id: LessonId) {
 
 export default function LibraryScreen() {
   const { width } = useWindowDimensions();
+  const { sekme } = useLocalSearchParams<{ sekme?: string }>();
   const reduced = useReducedLessonMotion();
-  const [tab, setTab] = useState<StoreTab>('vitrin');
+  const [tabOverride, setTab] = useState<StoreTab | null>(null);
+  const tab: StoreTab = tabOverride ?? (sekme === 'siralama' ? 'siralama' : 'vitrin');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [languageFilter, setLanguageFilter] = useState<'Tümü' | ProgrammingLanguage>('Tümü');
   const [difficultyFilter, setDifficultyFilter] = useState<'Hepsi' | DifficultyLevel>('Hepsi');
+  const [leaderboard, setLeaderboard] = useState<ClassLeaderboard | null>(null);
   const [error, setError] = useState('');
-  const { session, logout } = useSession();
+  const { session, logout, getLeaderboard } = useSession();
+
+  useEffect(() => {
+    if (tab !== 'siralama') return;
+    let active = true;
+    void getLeaderboard().then((data) => {
+      if (active) setLeaderboard(data);
+    });
+    return () => { active = false; };
+  }, [tab, session.auth_mode, session.class_code, session.user_points, getLeaderboard]);
 
   const tilePalette = {
     paper: p.card,
@@ -168,7 +191,7 @@ export default function LibraryScreen() {
     setError('');
     try {
       await logout();
-      router.replace('/karsilama');
+      router.replace('/giris');
     } catch {
       setError('Çıkış yapılamadı. Tekrar deneyebilirsin.');
     }
@@ -186,27 +209,42 @@ export default function LibraryScreen() {
             <View style={styles.headerRight}>
               {session.auth_mode === 'member' && session.user_name ? (
                 <View style={[styles.sessionChip, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
-                  <Feather name="user" size={15} color={p.accent} />
+                  <Feather name="user" size={15} color={p.accentInk} />
                   <Copy style={[styles.sessionText, { color: p.cardInk }]}>{session.user_name}</Copy>
+                  <View style={[styles.pointsPill, { backgroundColor: p.trackBg }]}>
+                    <Copy style={[styles.pointsPillText, { color: p.accentInk }]}>{session.user_points} p</Copy>
+                  </View>
                   <Action
                     focusColor={p.accent} accessibilityLabel="Çıkış Yap"
                     onPress={() => { void handleLogout(); }}
                     style={styles.sessionAction}
                   >
-                    <Copy style={[styles.sessionActionText, { color: p.accent }]}>Çıkış</Copy>
+                    <Copy style={[styles.sessionActionText, { color: p.accentInk }]}>Çıkış</Copy>
                   </Action>
                 </View>
               ) : (
                 <Action
-                  focusColor={p.focus} accessibilityLabel="Misafir oturumu, üye ol sayfasına git"
-                  onPress={() => router.push('/karsilama')}
-                  style={[styles.sessionChip, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
+                  focusColor={p.focus} accessibilityLabel="Giriş Yap"
+                  onPress={() => router.push('/giris')}
+                  style={[styles.sessionChip, { backgroundColor: p.accent, borderColor: p.accent, borderBottomColor: p.accentDepth }]}
                   pressedStyle={styles.chipPressed}
                 >
-                  <Feather name="compass" size={15} color={p.accent} />
-                  <Copy style={[styles.sessionText, { color: p.cardInk }]}>Misafir, Üye Ol</Copy>
+                  <Feather name="log-in" size={15} color={p.onAccent} />
+                  <Copy style={[styles.sessionText, { color: p.onAccent }]}>Giriş Yap</Copy>
                 </Action>
               )}
+
+              <Action
+                focusColor={p.focus} accessibilityLabel="Sınıfına Katıl"
+                onPress={() => router.push('/sinif')}
+                style={[styles.sessionChip, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
+                pressedStyle={styles.chipPressed}
+              >
+                <Feather name="users" size={15} color={p.accentInk} />
+                <Copy style={[styles.sessionText, { color: p.cardInk }]}>
+                  {session.class_code ? session.class_code : 'Sınıfına Katıl'}
+                </Copy>
+              </Action>
 
               <Action
                 focusColor={p.focus} accessibilityLabel="Nasıl keşfederim?"
@@ -222,9 +260,10 @@ export default function LibraryScreen() {
           <View style={styles.topControls}>
             <View style={[styles.tabBar, { backgroundColor: p.stage, borderColor: p.line, borderBottomColor: p.depth }]}>
               {([
-                ['vitrin', 'Vitrin', gallery.length],
-                ['rota', 'Öğrenme Rotası', lessonIds.length],
-                ['arsiv', 'Tüm Arşiv', games.length],
+                ['vitrin', 'Vitrin', String(gallery.length)],
+                ['rota', 'Öğrenme Rotası', String(lessonIds.length)],
+                ['arsiv', 'Tüm Arşiv', String(games.length)],
+                ['siralama', 'Sıralama', session.class_code ?? '—'],
               ] as const).map(([id, label, count]) => {
                 const active = tab === id;
                 return (
@@ -270,7 +309,7 @@ export default function LibraryScreen() {
                   <View style={styles.progressBlock}>
                     <View style={styles.progressLabels}>
                       <Copy style={[styles.progressText, { color: p.cardMuted }]}>Öğrenme rotası ilerlemesi</Copy>
-                      <Copy style={[styles.progressCount, { color: p.accent }]}>{doneLessons.length} / {lessonIds.length} ders</Copy>
+                      <Copy style={[styles.progressCount, { color: p.accentInk }]}>{doneLessons.length} / {lessonIds.length} ders</Copy>
                     </View>
                     <View
                       style={[styles.progressTrack, { backgroundColor: p.trackBg, borderColor: p.line }]}
@@ -300,7 +339,7 @@ export default function LibraryScreen() {
                       focusColor={p.focus}
                       onPress={openRouteTab}
                     >
-                      <Feather name="compass" size={16} color={p.accent} />
+                      <Feather name="compass" size={16} color={p.accentInk} />
                       <Copy style={[styles.jumpLink, { color: p.cardInk }]}>Öğrenme rotasına git</Copy>
                     </Action>
                   </View>
@@ -450,7 +489,7 @@ export default function LibraryScreen() {
                   <Copy style={[styles.recentText, { color: p.cardMuted }]}>
                     Son baktığın demo: <Copy style={[styles.recentTitle, { color: p.cardInk }]}>{lastGame.title}</Copy>
                   </Copy>
-                  <Feather name="chevron-right" size={17} color={p.accent} />
+                  <Feather name="chevron-right" size={17} color={p.accentInk} />
                 </Action>
               )}
 
@@ -489,6 +528,95 @@ export default function LibraryScreen() {
               )}
             </View>
           )}
+          {tab === 'siralama' && (
+            <View style={styles.tabPanel}>
+              <View style={styles.shelfHead}>
+                <View style={styles.shelfTitles}>
+                  <Copy accessibilityRole="header" style={[styles.sectionTitle, { color: p.groundInk }]}>
+                    Sınıf Sıralaması
+                  </Copy>
+                  <Copy style={[styles.shelfSubtitle, { color: p.groundMuted }]}>
+                    Oyunları tamamla, doğru cevaplarla puan topla ve sınıfında yüksel.
+                  </Copy>
+                </View>
+                <Action
+                  accessibilityLabel="Sınıfına Katıl veya QR Göster"
+                  focusColor={p.focus}
+                  onPress={() => router.push('/sinif')}
+                  style={[styles.jumpButton, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
+                  pressedStyle={styles.chipPressed}
+                >
+                  <Feather name="users" size={16} color={p.accentInk} />
+                  <Copy style={[styles.jumpLink, { color: p.cardInk }]}>
+                    {session.class_code ? 'Sınıf & QR' : 'Sınıfına Katıl'}
+                  </Copy>
+                </Action>
+              </View>
+
+              {session.auth_mode !== 'member' || !leaderboard ? (
+                <View style={[styles.emptyBox, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
+                  <Feather name="award" size={28} color={p.accentInk} />
+                  <Copy style={[styles.emptyTitle, { color: p.cardInk, textAlign: 'center' }]}>
+                    {session.auth_mode !== 'member'
+                      ? 'Sınıf sıralamasına katılmak için oyuncu hesabınla giriş yap.'
+                      : 'Henüz bir sınıfa katılmadın. QR kod okut veya sınıf kodunu gir!'}
+                  </Copy>
+                  <Action
+                    accessibilityLabel={session.auth_mode !== 'member' ? 'Giriş Yap' : 'Sınıfına Katıl'}
+                    onPress={() => router.push(session.auth_mode !== 'member' ? '/giris' : '/sinif')}
+                    focusColor={p.focus}
+                    style={[styles.resetButton, { backgroundColor: p.accent, borderColor: p.accent, borderBottomColor: p.accentDepth }]}
+                    pressedStyle={styles.primaryCtaPressed}
+                  >
+                    <Copy style={[styles.resetLabel, { color: p.onAccent }]}>
+                      {session.auth_mode !== 'member' ? 'Giriş Yap' : 'Sınıfına Katıl'}
+                    </Copy>
+                  </Action>
+                </View>
+              ) : (
+                <View style={[styles.leaderCard, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
+                  <View style={styles.leaderHead}>
+                    <View>
+                      <Copy style={[styles.leaderClassName, { color: p.cardInk }]}>{leaderboard.class_name}</Copy>
+                      <Copy style={[styles.leaderClassCode, { color: p.cardMuted }]}>
+                        Sınıf Kodu: {leaderboard.class_code}
+                      </Copy>
+                    </View>
+                    <View style={[styles.pointsPill, { backgroundColor: p.trackBg }]}>
+                      <Copy style={[styles.pointsPillText, { color: p.accentInk }]}>Senin Puanın: {session.user_points} p</Copy>
+                    </View>
+                  </View>
+
+                  <View style={styles.leaderRows}>
+                    {leaderboard.entries.map((entry) => (
+                      <View
+                        key={`${entry.rank}-${entry.username}`}
+                        style={[
+                          styles.leaderRow,
+                          { backgroundColor: entry.is_self ? p.selfRow : p.leaderRowBg, borderColor: entry.is_self ? p.accent : p.line },
+                        ]}
+                      >
+                        <View style={[
+                          styles.rankBadge,
+                          { backgroundColor: entry.rank === 1 ? p.accent : p.trackBg },
+                        ]}>
+                          <Copy style={[styles.rankText, { color: entry.rank === 1 ? p.onAccent : p.cardInk }]}>
+                            {entry.rank}
+                          </Copy>
+                        </View>
+                        <Copy style={[styles.leaderName, { color: p.cardInk }]}>
+                          {entry.username}{entry.is_self ? ' (Sen)' : ''}
+                        </Copy>
+                        <Copy style={[styles.leaderPoints, { color: entry.rank === 1 || entry.is_self ? p.accentInk : p.cardInk }]}>
+                          {entry.points} p
+                        </Copy>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -507,7 +635,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
   },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   sessionChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -519,6 +647,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
   },
   sessionText: { fontFamily: fonts.bold, fontSize: 14 },
+  pointsPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  pointsPillText: { fontFamily: fonts.black, fontSize: 12, fontVariant: ['tabular-nums'] },
   sessionAction: { minHeight: 36, paddingLeft: 6, justifyContent: 'center' },
   sessionActionText: { fontFamily: fonts.extraBold, fontSize: 13 },
   help: {
@@ -678,4 +808,28 @@ const styles = StyleSheet.create({
     borderBottomWidth: 4,
   },
   resetLabel: { fontFamily: fonts.black, fontSize: 14 },
+  leaderCard: {
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderBottomWidth: 5,
+    gap: 14,
+  },
+  leaderHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  leaderClassName: { fontFamily: fonts.black, fontSize: 20, lineHeight: 25 },
+  leaderClassCode: { fontFamily: fonts.bold, fontSize: 13 },
+  leaderRows: { gap: 8 },
+  leaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+  },
+  rankBadge: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  rankText: { fontFamily: fonts.black, fontSize: 14, fontVariant: ['tabular-nums'] },
+  leaderName: { flex: 1, fontFamily: fonts.extraBold, fontSize: 15 },
+  leaderPoints: { fontFamily: fonts.black, fontSize: 15, fontVariant: ['tabular-nums'] },
 });

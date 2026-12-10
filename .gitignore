@@ -48,3 +48,7 @@ yarn-error.*
 .env
 .env.*
 !.env.example
+
+# Local VOiD1 Gaming bike source files
+/public/models/paper-route/bikes.fbx
+/public/models/paper-route/bikes_*.png

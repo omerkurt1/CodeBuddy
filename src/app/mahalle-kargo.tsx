@@ -1,206 +1,450 @@
-import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Keyboard, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CargoStage, cargoDeliveryTime } from '../components/CargoStage';
+import { GameReviewLink, useGameReview } from '../components/GameReview';
+import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
+import { LifeQuestion } from '../components/LifeQuestion';
+import { PaperRouteCanvas, playCargoSfx } from '../components/PaperRouteCanvas';
 import { Action, Copy } from '../components/ui';
-import { cargoShift, cargoStarter, cargoStops, routeNames, runCargoPython } from '../data/cargo';
+import {
+  answerCargoQuestion,
+  cargoLesson,
+  cargoQuestion,
+  newPaperRoute,
+  startPaperRoute,
+  stepPaperRoute,
+  throwPaper,
+  type RouteInput,
+  type RouteState,
+} from '../data/cargo';
 import { fonts } from '../theme';
+import { useSession } from '../SessionProvider';
 
-const color = {
-  background: '#EAF7F7', ink: '#12323B', muted: '#375E64', line: '#B5D4D7', link: '#155A54',
-  navy: '#103541', editor: '#0B2630', editorLine: '#719AA3', white: '#FFFFFF', paper: '#F8FFFF',
-  code: '#E1FCF5', small: '#AFD8D6', yellow: '#FFDB71', error: '#8A2823', errorBg: '#FFF0E9',
-  success: '#165948', successBg: '#DFF5E6',
-};
+const theme = {
+  page: '#18242C',
+  panel: '#23333E',
+  ink: '#F8FAFC',
+  muted: '#C3D3DF',
+  line: '#3D5363',
+  accent: '#FFD052',
+  accentInk: '#1E252B',
+  drift: '#E84C22',
+  driftInk: '#FFFFFF',
+  pad: '#2D414F',
+} as const;
 
 export default function CargoScreen() {
-  const { width } = useWindowDimensions();
-  const wide = width >= 950;
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [shiftIndex, setShiftIndex] = useState(0);
-  const [code, setCode] = useState(cargoStarter);
-  const [run, setRun] = useState<ReturnType<typeof runCargoPython>>();
-  const [step, setStep] = useState(0);
-  const [hint, setHint] = useState(false);
-  const [reduced, setReduced] = useState(false);
-  const shift = cargoShift(shiftIndex);
-  const active = run?.deliveries[step];
-  const hasNext = !!run?.deliveries[step + 1];
-  const done = run?.deliveries.slice(0, step).filter(({ blocked }) => !blocked).map(({ stop }) => stop) ?? [];
-  const result = active ? undefined : run;
-  const analysis = useGameReview(!active);
-  const traveling = active && shift.parcels[step];
-  const resultOnMap = !wide && !!result?.deliveries.length;
+  const learning = useArcadeLesson(cargoLesson, 'Rotaya çık');
+  const foreground = useGameForeground();
+  if (learning.intro) return learning.intro;
+  return <PaperRouteGame active={foreground && !learning.paused} review={learning.review} remember={learning.remember} />;
+}
 
+function PaperRouteGame({ active, review, remember }: { active: boolean; review: ReactNode; remember: () => void }) {
+  const { addPoints } = useSession();
+  const rewardedRef = useRef(false);
+  const viewport = useWindowDimensions();
+  const reduced = useReducedLessonMotion();
+  const width = Math.max(280, Math.min(980, viewport.width - 20));
+  const compact = viewport.width < 520;
+  const height = Math.max(260, Math.min(540, Math.round(width * (compact ? 0.82 : 0.62)), viewport.height - 260));
+
+  const stateRef = useRef<RouteState>(newPaperRoute());
+  const inputRef = useRef<RouteInput>({ throttle: false, brake: false, left: false, right: false, drift: false });
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
   useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => subscription.remove();
+    mutedRef.current = muted;
+  }, [muted]);
+
+  const [ui, setUi] = useState(() => snapshotUi(newPaperRoute()));
+  const analysis = useGameReview(active && ui.phase === 'question');
+
+  const syncUi = useCallback((next: RouteState) => {
+    setUi((prev) => {
+      if (
+        prev.phase === next.phase &&
+        prev.delivered === next.delivered &&
+        prev.score === next.score &&
+        prev.driftCount === next.driftCount &&
+        prev.driftDeliveries === next.driftDeliveries &&
+        prev.wrongAnswer === next.wrongAnswer
+      ) {
+        return prev;
+      }
+      return snapshotUi(next);
+    });
   }, []);
 
-  useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(() => setStep((current) => current + 1), reduced ? 170 : cargoDeliveryTime(active, hasNext));
-    return () => clearTimeout(timer);
-  }, [active, hasNext, reduced]);
+  const flushSfx = useCallback((state: RouteState) => {
+    if (!state.sfxQueue.length) return;
+    for (const ev of state.sfxQueue) playCargoSfx(ev, mutedRef.current);
+    stateRef.current = { ...state, sfxQueue: [] };
+  }, []);
 
-  function submit() {
-    const evaluated = runCargoPython(code, shift);
-    analysis.record({ label: 'Teslimat kodu', correct: !evaluated.error, caption: evaluated.error,
-      attempt: reviewExcerpt(code, evaluated.line),
-      code: evaluated.error?.includes('köprüden de geçebilir') ? 'int(agirlik) > kopru_siniri' : undefined });
-    setStep(0);
-    setRun(evaluated);
-    if (!wide && evaluated.deliveries.length) {
-      Keyboard.dismiss();
-      scroll.current?.scrollTo({ y: 0, animated: !reduced });
-    }
-  }
-
-  function nextShift() {
+  const handleStart = useCallback(() => {
+    rewardedRef.current = false;
     analysis.reset();
-    setStep(0);
-    setRun(undefined);
-    setShiftIndex(shiftIndex + 1);
+    const fresh = startPaperRoute(newPaperRoute());
+    stateRef.current = fresh;
+    syncUi(fresh);
+  }, [analysis, syncUi]);
+
+  const handleReplay = useCallback(() => {
+    rewardedRef.current = false;
+    analysis.reset();
+    const fresh = startPaperRoute(newPaperRoute());
+    stateRef.current = fresh;
+    syncUi(fresh);
+  }, [analysis, syncUi]);
+
+  const handleThrow = useCallback((worldPoint?: { x: number; z: number }) => {
+    const next = throwPaper(stateRef.current, worldPoint);
+    stateRef.current = next;
+    flushSfx(next);
+    syncUi(next);
+  }, [flushSfx, syncUi]);
+
+  // Physics loop (runs while active and phase === 'run')
+  useEffect(() => {
+    if (!active || ui.phase !== 'run') return;
+    let last = performance.now();
+    let raf = 0;
+
+    function tick(now: number) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const next = stepPaperRoute(stateRef.current, inputRef.current, dt);
+      stateRef.current = next;
+      flushSfx(next);
+      syncUi(next);
+      if (next.phase === 'run') raf = requestAnimationFrame(tick);
+    }
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [active, ui.phase, flushSfx, syncUi]);
+
+  // Web keyboard controls: WASD / Arrows, Space / Shift = Drift, F / E / Enter = Throw
+  useEffect(() => {
+    if (Platform.OS !== 'web' || ui.phase !== 'run' || !active) return;
+
+    function setKey(code: string, down: boolean, ev: KeyboardEvent) {
+      let handled = true;
+      if (code === 'ArrowUp' || code === 'KeyW') inputRef.current.throttle = down;
+      else if (code === 'ArrowDown' || code === 'KeyS') inputRef.current.brake = down;
+      else if (code === 'ArrowLeft' || code === 'KeyA') inputRef.current.left = down;
+      else if (code === 'ArrowRight' || code === 'KeyD') inputRef.current.right = down;
+      else if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') inputRef.current.drift = down;
+      else if (down && !ev.repeat && (code === 'KeyF' || code === 'KeyE' || code === 'Enter')) {
+        handleThrow();
+      } else {
+        handled = false;
+      }
+      if (handled) ev.preventDefault();
+    }
+
+    const onKeyDown = (ev: KeyboardEvent) => setKey(ev.code, true, ev);
+    const onKeyUp = (ev: KeyboardEvent) => setKey(ev.code, false, ev);
+    const clearKeys = () => {
+      inputRef.current = { throttle: false, brake: false, left: false, right: false, drift: false };
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearKeys);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeys);
+      clearKeys();
+    };
+  }, [active, ui.phase, handleThrow]);
+
+  function setHold(key: keyof RouteInput, down: boolean) {
+    inputRef.current[key] = down;
   }
 
-  const feedback = result && (
-    <>
-      {result.error && (
-        <Copy accessibilityRole="alert" style={styles.error}>
-          {result.line ? `${result.line}. satır. ` : ''}{result.error}
-        </Copy>
-      )}
-      {result.message && <Copy accessibilityLiveRegion="polite" style={styles.success}>{result.message}</Copy>}
-      <GameReviewLink answers={analysis.answers} />
-      <Action accessibilityLabel="Yeni teslimat turu" focusColor={color.small} style={[styles.secondary, styles.next]} onPress={nextShift}>
-        <Copy style={styles.secondaryLabel}>Yeni teslimat turu</Copy>
-        <Feather name="arrow-right" size={18} color={color.small} />
-      </Action>
-    </>
-  );
+  const ended = ui.phase === 'won' || ui.phase === 'lost';
+  useEffect(() => {
+    if (ended && ui.score > 0 && !rewardedRef.current) {
+      rewardedRef.current = true;
+      void addPoints('mahalle-kargo', Math.min(5000, ui.score), 'Mahalle Kargo turu');
+    }
+  }, [ended, ui.score, addPoints]);
 
   return (
-    <SafeAreaView style={styles.page}>
-      <StatusBar style="dark" />
-      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
-        <View style={styles.container}>
-          <Action accessibilityLabel="Oyunlar" style={styles.back} onPress={() => router.replace('/oyunlar')}>
-            <Feather name="arrow-left" size={18} color={color.link} />
-            <Copy style={styles.backText}>Oyunlar</Copy>
-          </Action>
-          <Copy accessibilityRole="header" style={[styles.title, wide && styles.wideTitle]}>Mahalle Kargo</Copy>
-          <Copy style={styles.subtitle}>Kolileri yola çıkar. Köprünün taşıyabildiği kolileri kısa yoldan gönder.</Copy>
-          <View style={[styles.desk, wide && styles.wideDesk]}>
-            <View style={[styles.mapPanel, wide && styles.wideMap]}>
-              <View style={styles.mapHeader}>
-                <Copy accessibilityRole="header" style={styles.mapTitle}>Teslimat haritası</Copy>
-                <Copy style={styles.counter}>{done.length} / {shift.parcels.length} teslim</Copy>
+    <SafeAreaView style={s.page}>
+      <StatusBar style="light" />
+      {Platform.OS === 'web' && (
+        <style>{`[role="button"]:focus-visible { outline: 3px solid ${theme.accent}; outline-offset: 2px; }`}</style>
+      )}
+      {review}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+          <View style={[s.shell, { width: '100%', maxWidth: width }]}>
+            <View style={s.header}>
+              <Action accessibilityLabel="Oyunlar" style={s.iconBtn} onPress={() => router.replace('/oyunlar')}>
+                <Feather name="arrow-left" color={theme.ink} size={21} />
+              </Action>
+
+              <View style={s.heading}>
+                <Copy accessibilityRole="header" style={s.title}>Mahalle Kargo</Copy>
+                <Copy style={s.subtitle}>Bisikletle drift at, 7 posta kutusuna gazete fırlat.</Copy>
               </View>
-              <CargoStage key={active ? step : 'still'} active={active} deliveries={run?.deliveries ?? []}
-                done={done} reduced={reduced} finished={!!result} />
-              <View style={styles.mapFoot}>
-                <Feather name={active?.blocked ? 'alert-circle' : 'map-pin'} size={17} color={color.link} />
-                <Copy style={styles.mapText} accessibilityLiveRegion="polite">
-                  {traveling ? `${traveling.name} / ${routeNames[active.route]}` : `Kısa köprü en fazla ${shift.limit} kg taşır.`}
-                </Copy>
-              </View>
-              <View style={styles.manifest}>
-                {shift.parcels.map((parcel) => (
-                  <View key={parcel.id} style={styles.row}>
-                    <View style={[styles.rowNo, done.includes(parcel.id) && styles.rowDone]}>
-                      {done.includes(parcel.id)
-                        ? <Feather name="check" size={14} color={color.white} accessibilityLabel="Teslim edildi" />
-                        : <Copy style={styles.rowNoText}>{cargoStops.findIndex(({ id }) => id === parcel.id) + 1}</Copy>}
-                    </View>
-                    <Copy style={styles.house}>{parcel.name}</Copy>
-                    <Copy style={styles.weight}>{parcel.weight} kg</Copy>
-                  </View>
-                ))}
-              </View>
-              {resultOnMap && <View style={styles.mapResult}>{feedback}</View>}
+
+              <Action
+                accessibilityLabel={muted ? 'Sesi aç' : 'Sesi kapat'}
+                style={s.iconBtn}
+                onPress={() => setMuted((v) => !v)}
+              >
+                <Feather name={muted ? 'volume-x' : 'volume-2'} color={theme.ink} size={20} />
+              </Action>
             </View>
 
-            <View style={[styles.console, wide && styles.wideConsole]}>
-              <View style={styles.consoleHeader}>
-                <View>
-                  <Copy accessibilityRole="header" style={styles.consoleTitle}>Gönderi kodu</Copy>
-                  <Copy style={styles.consoleSub}>Python</Copy>
+            <View style={s.topMeta}>
+              <RememberLesson onPress={remember} ink={theme.accent} />
+              <Copy style={s.controlsHint}>
+                WASD veya Oklar: Sür, Boşluk: Drift, F veya Tık: Gazete At
+              </Copy>
+            </View>
+
+            {ui.phase === 'question' && (
+              <LifeQuestion
+                record={analysis.record}
+                prompt={cargoQuestion.prompt}
+                code={cargoQuestion.code}
+                answer={cargoQuestion.answer}
+                hints={cargoQuestion.hints}
+                feedback={cargoQuestion.feedback}
+                resolve={(value) => {
+                  const next = answerCargoQuestion(stateRef.current, value);
+                  stateRef.current = next;
+                  syncUi(next);
+                }}
+              />
+            )}
+
+            <View style={[s.stageWrap, { width, height }]}>
+              <PaperRouteCanvas
+                stateRef={stateRef}
+                onThrow={handleThrow}
+                width={width}
+                height={height}
+                reducedMotion={reduced}
+              />
+
+              {ui.phase === 'ready' && (
+                <View style={s.overlay}>
+                  <View style={s.dialog}>
+                    <Copy accessibilityRole="header" style={s.dialogTitle}>Gazete Rotası</Copy>
+                    <Copy style={s.dialogBody}>
+                      Mahalledeki 7 posta kutusuna süre bitmeden gazete fırlat. Virajlarda drift atarak turbo doldur ve araçlardan kaç.
+                    </Copy>
+                    <Action accessibilityLabel="Turu başlat" onPress={handleStart} style={s.primaryBtn}>
+                      <Feather name="play" size={18} color={theme.accentInk} />
+                      <Copy style={s.primaryText}>Turu başlat</Copy>
+                    </Action>
+                  </View>
                 </View>
-                <Feather name="code" size={21} color={color.small} />
-              </View>
-              {Platform.OS === 'web' && (
-                <style>{`#cargo-python-editor:focus-visible { outline: 3px solid ${color.small}; outline-offset: 2px; }`}</style>
               )}
-              <TextInput nativeID="cargo-python-editor" accessibilityLabel="Python kodu" value={code} onChangeText={setCode}
-                editable={!active} multiline autoCapitalize="none" autoCorrect={false} spellCheck={false}
-                maxLength={1600} selectionColor={color.link} style={styles.input} />
-              <View style={styles.controls}>
-                <Action accessibilityLabel="Kodu çalıştır" focusColor={color.small} style={styles.run} onPress={submit} disabled={!!active}>
-                  <Feather name="play" size={18} color={color.ink} />
-                  <Copy style={styles.runLabel}>{active ? 'Kurye yolda' : 'Kodu çalıştır'}</Copy>
-                </Action>
-                <Action accessibilityLabel={hint ? 'İpucunu gizle' : 'İpucu'} focusColor={color.small} accessibilityState={{ expanded: hint }}
-                  style={styles.secondary} onPress={() => setHint(!hint)}>
-                  <Copy style={styles.secondaryLabel}>{hint ? 'İpucunu gizle' : 'İpucu'}</Copy>
+
+              {ended && (
+                <View style={s.overlay}>
+                  <View style={s.dialog}>
+                    <Copy accessibilityRole="header" style={s.dialogTitle}>
+                      {ui.phase === 'won' ? 'Tüm gazeteler dağıldı!' : 'Tur bitti'}
+                    </Copy>
+                    <Copy style={s.dialogBody}>
+                      {ui.phase === 'won'
+                        ? `${ui.score} puan, ${ui.driftCount} drift turbo ve ${ui.driftDeliveries} drift teslimatı!`
+                        : ui.wrongAnswer
+                          ? 'Devam etmek için boş kutu şartında if anahtar kelimesini kullan.'
+                          : `${ui.delivered} / 7 posta kutusuna gazete ulaştırdın.`}
+                    </Copy>
+                    <GameReviewLink answers={analysis.answers} />
+                    <Action accessibilityLabel="Yeniden oyna" onPress={handleReplay} style={s.primaryBtn}>
+                      <Feather name="rotate-ccw" size={18} color={theme.accentInk} />
+                      <Copy style={s.primaryText}>Yeniden oyna</Copy>
+                    </Action>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            {/* Touch & Mouse Arcade Pad */}
+            <View style={[s.padRow, compact && s.padRowCompact]}>
+              <View style={[s.padGroup, compact && s.padGroupCompact]}>
+                <HoldButton label="Sol" icon="chevron-left" compact={compact} onChange={(d) => setHold('left', d)} />
+                <HoldButton label="Sağ" icon="chevron-right" compact={compact} onChange={(d) => setHold('right', d)} />
+                <HoldButton label="Fren" icon="chevron-down" compact={compact} onChange={(d) => setHold('brake', d)} />
+              </View>
+
+              <View style={[s.padGroup, compact && s.padGroupCompact]}>
+                <HoldButton label="Gaz" icon="chevron-up" accent compact={compact} onChange={(d) => setHold('throttle', d)} />
+                <HoldButton label="Drift" icon="wind" drift compact={compact} onChange={(d) => setHold('drift', d)} />
+                <Action
+                  accessibilityLabel="Gazete At"
+                  onPress={() => handleThrow()}
+                  disabled={ui.phase !== 'run'}
+                  style={[s.throwBtn, compact && s.throwBtnCompact]}
+                >
+                  <Feather name="send" size={16} color={theme.accentInk} />
+                  <Copy style={[s.throwLabel, compact && s.padLabelCompact]}>Gazete At</Copy>
                 </Action>
               </View>
-              {hint && <Copy style={styles.hint}>Koli tam sınır kadar ağırsa köprüden geçebilir. <Copy style={styles.codeInline}>&gt;</Copy> yalnızca sınırı aşan ağırlıkları seçer.</Copy>}
-              {!resultOnMap && feedback}
             </View>
           </View>
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.background },
-  scroll: { paddingHorizontal: 16, paddingBottom: 38 },
-  container: { width: '100%', maxWidth: 1340, alignSelf: 'center' },
-  back: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, paddingHorizontal: 6, marginBottom: 5 },
-  backText: { color: color.link, fontFamily: fonts.extraBold, fontSize: 15 },
-  title: { color: color.ink, fontFamily: fonts.black, fontSize: 40, lineHeight: 46, letterSpacing: -1.2 },
-  wideTitle: { fontSize: 54, lineHeight: 61, letterSpacing: -1.6 },
-  subtitle: { color: color.muted, fontSize: 16, lineHeight: 21, marginTop: 5, marginBottom: 19, maxWidth: 550 },
-  desk: { gap: 15 },
-  wideDesk: { flexDirection: 'row', alignItems: 'flex-start' },
-  mapPanel: { minWidth: 0, backgroundColor: color.paper, borderColor: color.line, borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
-  wideMap: { flex: 1.58 },
-  mapHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingHorizontal: 13, paddingVertical: 10 },
-  mapTitle: { color: color.ink, fontFamily: fonts.black, fontSize: 17, lineHeight: 23, flexShrink: 1 },
-  counter: { color: color.link, fontFamily: fonts.extraBold, fontVariant: ['tabular-nums'], fontSize: 13 },
-  mapFoot: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13, paddingVertical: 8, borderBottomWidth: 1, borderColor: color.line },
-  mapText: { flex: 1, color: color.link, fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
-  mapResult: { backgroundColor: color.navy, padding: 12, gap: 9 },
-  manifest: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4, paddingHorizontal: 8, paddingVertical: 7 },
-  row: { minWidth: 145, flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 5 },
-  rowNo: { width: 23, height: 23, borderRadius: 11.5, justifyContent: 'center', alignItems: 'center', backgroundColor: color.background, borderWidth: 1, borderColor: color.line },
-  rowDone: { backgroundColor: color.success, borderColor: color.success },
-  rowNoText: { color: color.ink, fontSize: 12, lineHeight: 17, fontFamily: fonts.black },
-  house: { flex: 1, color: color.ink, fontFamily: fonts.extraBold, fontSize: 12 },
-  weight: { color: color.muted, fontFamily: fonts.bold, fontVariant: ['tabular-nums'], fontSize: 12 },
-  console: { minWidth: 0, backgroundColor: color.navy, borderRadius: 16, padding: 14, gap: 12 },
-  wideConsole: { flex: 1, padding: 18 },
-  consoleHeader: { justifyContent: 'space-between', alignItems: 'center', flexDirection: 'row' },
-  consoleTitle: { fontFamily: fonts.black, fontSize: 23, color: color.white, lineHeight: 30 },
-  consoleSub: { fontFamily: fonts.bold, color: color.small, fontSize: 13, lineHeight: 18 },
-  input: { minHeight: 176, backgroundColor: color.editor, borderColor: color.editorLine, borderWidth: 1, borderRadius: 9,
-    color: color.code, fontSize: 13, lineHeight: 23, padding: 10, textAlignVertical: 'top',
-    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
-  controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
-  run: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, backgroundColor: color.yellow, borderRadius: 9, paddingHorizontal: 9 },
-  runLabel: { color: color.ink, fontSize: 15, lineHeight: 19, fontFamily: fonts.black },
-  secondary: { borderWidth: 1, borderColor: color.editorLine, borderRadius: 9, alignItems: 'center', paddingHorizontal: 11 },
-  secondaryLabel: { color: color.white, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 19 },
-  next: { flexDirection: 'row', gap: 7 },
-  hint: { color: color.small, fontSize: 14, lineHeight: 20 },
-  codeInline: { color: color.white, fontFamily: 'monospace', fontSize: 14 },
-  error: { color: color.error, backgroundColor: color.errorBg, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 8, fontFamily: fonts.bold },
-  success: { color: color.success, backgroundColor: color.successBg, fontSize: 14, lineHeight: 20, padding: 10, borderRadius: 8, fontFamily: fonts.bold },
+function HoldButton({
+  label,
+  icon,
+  accent,
+  drift,
+  compact,
+  onChange,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
+  accent?: boolean;
+  drift?: boolean;
+  compact?: boolean;
+  onChange: (down: boolean) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onPressIn={() => onChange(true)}
+      onPressOut={() => onChange(false)}
+      style={({ pressed }) => [
+        s.holdBtn,
+        compact && s.holdBtnCompact,
+        accent && s.holdAccent,
+        drift && s.holdDrift,
+        pressed && s.holdPressed,
+        focused && Platform.OS === 'web' && s.holdFocused,
+      ]}
+    >
+      <Feather
+        name={icon}
+        size={compact ? 16 : 18}
+        color={accent ? theme.accentInk : drift ? theme.driftInk : theme.ink}
+      />
+      <Copy style={[s.holdLabel, compact && s.padLabelCompact, accent && s.holdLabelDark, drift && s.holdLabelWhite]}>
+        {label}
+      </Copy>
+    </Pressable>
+  );
+}
+
+function snapshotUi(state: RouteState) {
+  return {
+    phase: state.phase,
+    delivered: state.delivered,
+    score: state.score,
+    driftCount: state.driftCount,
+    driftDeliveries: state.driftDeliveries,
+    wrongAnswer: state.wrongAnswer,
+  };
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: theme.page },
+  scroll: { flexGrow: 1, width: '100%', paddingVertical: 12, paddingHorizontal: 10, alignItems: 'center' },
+  shell: { gap: 10 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: theme.panel,
+    borderWidth: 1,
+    borderColor: theme.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heading: { flex: 1, minWidth: 0 },
+  title: { color: theme.ink, fontFamily: fonts.black, fontSize: 24, lineHeight: 28 },
+  subtitle: { color: theme.muted, fontSize: 14, lineHeight: 19 },
+  topMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  controlsHint: { color: theme.muted, fontFamily: fonts.bold, fontSize: 12 },
+  stageWrap: { position: 'relative', maxWidth: '100%' },
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(13, 21, 27, 0.72)',
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  dialog: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: theme.panel,
+    borderWidth: 1.5,
+    borderColor: theme.line,
+    borderRadius: 18,
+    padding: 20,
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  dialogTitle: { color: theme.ink, fontFamily: fonts.black, fontSize: 22, lineHeight: 27 },
+  dialogBody: { color: theme.muted, fontSize: 15, lineHeight: 22 },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: theme.accent,
+  },
+  primaryText: { color: theme.accentInk, fontFamily: fonts.black, fontSize: 15 },
+  padRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
+  padRowCompact: { justifyContent: 'center', gap: 8 },
+  padGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  padGroupCompact: { justifyContent: 'center', gap: 6 },
+  holdBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 48,
+    paddingHorizontal: 13,
+    borderRadius: 12,
+    backgroundColor: theme.pad,
+    borderWidth: 1.5,
+    borderColor: theme.line,
+  },
+  holdBtnCompact: { minHeight: 44, paddingHorizontal: 10, gap: 4 },
+  holdAccent: { backgroundColor: '#86E3CE', borderColor: '#56B8A3' },
+  holdDrift: { backgroundColor: theme.drift, borderColor: '#B53412' },
+  holdPressed: { opacity: 0.82, transform: [{ translateY: 2 }] },
+  holdFocused: { outlineWidth: 3, outlineStyle: 'solid', outlineColor: theme.accent, outlineOffset: 2 },
+  holdLabel: { color: theme.ink, fontFamily: fonts.black, fontSize: 14 },
+  padLabelCompact: { fontSize: 13 },
+  holdLabelDark: { color: theme.accentInk },
+  holdLabelWhite: { color: theme.driftInk },
+  throwBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 48,
+    paddingHorizontal: 15,
+    borderRadius: 12,
+    backgroundColor: theme.accent,
+  },
+  throwBtnCompact: { minHeight: 44, paddingHorizontal: 12, gap: 5 },
+  throwLabel: { color: theme.accentInk, fontFamily: fonts.black, fontSize: 14 },
 });

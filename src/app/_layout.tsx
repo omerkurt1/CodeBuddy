@@ -64,7 +64,9 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="index" options={{ title: 'CodeBuddy — Hoş geldin' }} />
+          <Stack.Screen name="giris" options={{ title: 'CodeBuddy — Giriş Yap' }} />
           <Stack.Screen name="karsilama" options={{ title: 'CodeBuddy — Başlangıç Seçimi' }} />
+          <Stack.Screen name="sinif" options={{ title: 'CodeBuddy — Sınıfına Katıl' }} />
           <Stack.Screen name="oyunlar" options={{ title: 'CodeBuddy — Demo Oyunlar' }} />
           <Stack.Screen name="oyun/[id]" options={{ title: 'CodeBuddy — Oyun Örneği' }} />
           <Stack.Screen name="hazine-avcisi" options={{ title: 'CodeBuddy | Hazine Avcısı' }} />

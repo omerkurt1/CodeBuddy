@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 
 import { Animated, Easing, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fonts } from '../theme';
+import { useSession } from '../SessionProvider';
 import { useGameForeground, useReducedLessonMotion } from './LessonIntro';
 import { Copy } from './ui';
 import { MenuButton } from './MenuButton';
@@ -13,6 +14,7 @@ export type GameAnswer = AnswerInput & { elapsedMs: number };
 export type RecordAnswer = (answer: AnswerInput) => void;
 
 export function useGameReview(enabled: boolean, task?: string | number) {
+  const { addPoints } = useSession();
   const foreground = useGameForeground();
   const active = foreground && enabled;
   const [answers, setAnswers] = useState<GameAnswer[]>([]);
@@ -39,6 +41,9 @@ export function useGameReview(enabled: boolean, task?: string | number) {
     const elapsedMs = elapsed + (from === null ? 0 : performance.now() - from);
     resetClock();
     setAnswers((previous) => [...previous, { ...answer, elapsedMs }]);
+    if (answer.correct) {
+      void addPoints('codebuddy-soru', 25, answer.label);
+    }
   }
 
   function reset() { resetClock(); setAnswers([]); }

@@ -84,6 +84,7 @@ export default function GameLoginPreview() {
   const world = night ? themes.atolye : themes.orman;
   const { width, height } = useWindowDimensions();
   const [crossing, setCrossing] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const desktop = width >= (night ? 850 : 760);
   const forestWide = desktop && !night;
   const forestPhone = !desktop && !night;
@@ -94,7 +95,7 @@ export default function GameLoginPreview() {
     desktop ? Math.max(width, artBoxHeight * 1.5) : width * (night ? 1.76 : 1.23);
   const artHeight = forestWide ? Math.min(artBoxHeight, artWidth / 1.27) : artWidth / 1.5;
   const artTop = desktop || crossing ? (artBoxHeight - artHeight) / 2 : -artHeight * (night ? 0.185 : 0);
-  const { session, setWelcomeSeen, continueAsGuest } = useSession();
+  const { login, register, continueAsGuest } = useSession();
   const [player, setPlayer] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -125,15 +126,15 @@ export default function GameLoginPreview() {
   async function enter(guest: boolean) {
     if (busy) return;
     setError('');
-    if (!guest && (player.trim().toLowerCase() !== 'oyuncu' || password !== 'kod123')) {
-      setError('Denemek için oyuncu adını oyuncu, şifreyi kod123 yaz.');
-      return;
-    }
     setBusy(true);
     try {
-      // This preview uses public fixture credentials and creates no account.
-      if (session.auth_mode === 'none') await continueAsGuest();
-      else await setWelcomeSeen(true);
+      if (guest) {
+        await continueAsGuest();
+      } else if (mode === 'register') {
+        await register(player, password);
+      } else {
+        await login(player, password);
+      }
       if (focused && !night) {
         Keyboard.dismiss();
         setCrossing(true);
@@ -141,8 +142,8 @@ export default function GameLoginPreview() {
       } else {
         finish();
       }
-    } catch {
-      setError('Oyunlar açılamadı. Bir daha deneyelim.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Oyunlar açılamadı. Bir daha deneyelim.');
       setBusy(false);
     }
   }
@@ -220,32 +221,57 @@ export default function GameLoginPreview() {
             { color: world.ink }]}>{world.title}</Copy>
           <Copy style={[styles.invite, { color: world.muted }]}>{world.invitation}</Copy>
 
+          <View style={[styles.authTabs, { backgroundColor: world.field, borderColor: world.line }]}>
+            {(['login', 'register'] as const).map((nextMode) => {
+              const selected = mode === nextMode;
+              return (
+                <Action
+                  key={nextMode}
+                  accessibilityState={{ selected }}
+                  disabled={busy}
+                  onPress={() => { setMode(nextMode); setError(''); }}
+                  style={[styles.authTab, selected && { backgroundColor: world.button }]}
+                >
+                  <Copy style={[styles.authTabText, { color: selected ? world.buttonInk : world.ink }]}>
+                    {nextMode === 'login' ? 'Giriş yap' : 'Hesap oluştur'}
+                  </Copy>
+                </Action>
+              );
+            })}
+          </View>
+
           <View style={styles.form}>
             <Copy style={[styles.label, { color: world.ink }]}>Oyuncu adı</Copy>
             <View style={[styles.field, { backgroundColor: world.field, borderColor: world.line }]}>
               <Feather name="user" color={world.muted} size={19} />
               <TextInput accessibilityLabel="Oyuncu adı" value={player} onChangeText={setPlayer} editable={!busy}
-                autoCapitalize="none" autoCorrect={false} maxLength={30} placeholder="oyuncu"
+                autoCapitalize="none" autoCorrect={false} maxLength={20} placeholder="Örn: kapibara_can"
                 placeholderTextColor={world.muted} style={[styles.input, { color: world.ink }]} />
             </View>
             <Copy style={[styles.label, styles.passwordLabel, { color: world.ink }]}>Şifre</Copy>
             <View style={[styles.field, { backgroundColor: world.field, borderColor: world.line }]}>
               <Feather name="lock" color={world.muted} size={19} />
               <TextInput accessibilityLabel="Şifre" value={password} onChangeText={setPassword} editable={!busy}
-                secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={30} placeholder="kod123"
+                secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={64} placeholder="En az 6 karakter"
                 placeholderTextColor={world.muted} style={[styles.input, { color: world.ink }]}
                 returnKeyType="go" onSubmitEditing={() => { void enter(false); }} />
             </View>
+            {mode === 'register' && (
+              <Copy style={[styles.privacyNote, { color: world.muted }]}>
+                E-posta veya gerçek ad gerekmez, sadece takma adın yeter.
+              </Copy>
+            )}
             {error !== '' && <Copy accessibilityRole="alert" style={[styles.hint, { color: night ? '#FFC4AA' : '#8B3321' }]}>{error}</Copy>}
-            <Action accessibilityLabel="Deneme bilgilerini doldur" disabled={busy}
-              onPress={() => { setPlayer('oyuncu'); setPassword('kod123'); setError(''); }}
-              style={styles.fill}>
-              <Copy style={[styles.hint, { color: world.muted }]}>Deneme bilgilerini doldur</Copy>
-            </Action>
-            <Action accessibilityLabel="Oyuna gir" disabled={busy} onPress={() => { void enter(false); }}
-              style={[styles.go, { backgroundColor: world.button, borderColor: world.buttonEdge }]}>
+            <Action
+              accessibilityLabel={mode === 'register' ? 'Hesap oluştur ve gir' : 'Oyuna gir'}
+              disabled={busy}
+              onPress={() => { void enter(false); }}
+              style={[styles.go, styles.goMargin, { backgroundColor: world.button, borderColor: world.buttonEdge }]}
+            >
               {busy ? <ActivityIndicator color={world.buttonInk} /> : <>
-                <Copy style={[styles.goText, { color: world.buttonInk }]}>Oyuna gir</Copy>
+                <Copy style={[styles.goText, { color: world.buttonInk }]}>
+                  {mode === 'register' ? 'Hesap oluştur ve gir' : 'Oyuna gir'}
+                </Copy>
                 <Feather name="arrow-right" color={world.buttonInk} size={22} />
               </>}
             </Action>
@@ -290,15 +316,19 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.black, fontSize: 41, lineHeight: 48, letterSpacing: -1.2 },
   compactTitle: { fontSize: 30, lineHeight: 37, letterSpacing: -0.8 },
   invite: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 25, marginTop: 2 },
-  form: { marginTop: 18 },
+  authTabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 12, borderWidth: 1.5, marginTop: 14 },
+  authTab: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  authTabText: { fontFamily: fonts.extraBold, fontSize: 14 },
+  form: { marginTop: 14 },
   label: { fontFamily: fonts.extraBold, fontSize: 15, lineHeight: 21, marginBottom: 4 },
   passwordLabel: { marginTop: 8 },
   field: { borderWidth: 1.5, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 10 },
   input: { flex: 1, minWidth: 0, minHeight: 46, fontSize: 16, fontFamily: fonts.bold, paddingVertical: 8 },
+  privacyNote: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 17, marginTop: 8 },
   hint: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, marginVertical: 6 },
-  fill: { alignSelf: 'flex-start', minHeight: 44 },
   go: { borderBottomWidth: 4, borderRadius: 14, minHeight: 56, flexDirection: 'row', gap: 12,
     alignItems: 'center', paddingHorizontal: 14 },
+  goMargin: { marginTop: 12 },
   goText: { fontFamily: fonts.black, fontSize: 21, lineHeight: 29 },
   guest: { alignItems: 'center', marginTop: 2 },
   guestText: { fontFamily: fonts.extraBold, fontSize: 16, textDecorationLine: 'underline' },

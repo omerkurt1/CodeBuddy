@@ -1,48 +1,75 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cargoShift, cargoStarter, runCargoPython } from '../src/data/cargo.ts';
+import {
+  answerCargoQuestion,
+  findLockTarget,
+  newPaperRoute,
+  startPaperRoute,
+  stepPaperRoute,
+  throwPaper,
+} from '../src/data/cargo.ts';
 
-test('the repaired condition sends the right route across all six manifests', () => {
-  const first = cargoShift(0);
-  const starter = runCargoPython(cargoStarter, first);
-  assert.deepEqual(starter.deliveries.map(({ route }) => route), ['kopru', 'servis', 'servis']);
-  assert.match(starter.error, /köprüden de geçebilir/);
-  const fix = cargoStarter.replace('>=', '>');
-  const manifests = new Set();
-  for (let seed = 0; seed < 6; seed++) {
-    const shift = cargoShift(seed);
-    manifests.add(JSON.stringify(shift));
-    const result = runCargoPython(fix, shift);
-    assert.ok(result.message);
-    assert.deepEqual(result.deliveries.map(({ stop, route }) => [stop, route]),
-      shift.parcels.map(({ id, weight }) => [id, weight > shift.limit ? 'servis' : 'kopru']));
+const idle = { throttle: false, brake: false, left: false, right: false, drift: false };
+
+test('bike accelerates, drifts to charge turbo boost, and triggers boost on release', () => {
+  let state = startPaperRoute(newPaperRoute());
+  assert.equal(state.phase, 'run');
+  assert.equal(state.mailboxes.length, 7);
+
+  // Accelerate straight up to cruising speed
+  for (let i = 0; i < 30; i++) {
+    state = stepPaperRoute(state, { ...idle, throttle: true }, 0.04);
   }
-  assert.equal(manifests.size, 6);
-  assert.deepEqual(cargoShift(6), first);
+  assert.ok(state.bike.speed > 18);
+
+  // Hold drift + right steer to kick out slip angle and charge turbo
+  for (let i = 0; i < 20; i++) {
+    state = stepPaperRoute(state, { ...idle, throttle: true, right: true, drift: true }, 0.04);
+  }
+  assert.ok(state.bike.drifting || Math.abs(state.bike.slipAngle) > 0.12);
+  assert.ok(state.bike.driftCharge >= 0.78);
+  assert.ok(state.skids.length > 0);
+
+  // Release drift -> Drift Turbo Boost fires!
+  state = stepPaperRoute(state, { ...idle, throttle: true }, 0.04);
+  assert.equal(state.driftCount, 1);
+  assert.ok(state.bike.boostTimer > 0.5);
+  assert.ok(state.score >= 50);
 });
 
-test('an overloaded crossing is blocked and bad Python has actionable feedback', () => {
-  const first = cargoShift(0);
-  const overloaded = runCargoPython('for x in agirliklar:\n    gonder("kopru")', first);
-  assert.deepEqual(overloaded.deliveries.map(({ blocked }) => blocked), [false, false, true]);
-  assert.equal(overloaded.line, 2);
-  assert.match(overloaded.error, /5 kg/);
-  const mixed = runCargoPython(cargoStarter.replace('int(agirlik)', 'agirlik'), first);
-  assert.equal(mixed.line, 2);
-  assert.match(mixed.error, /karşılaştırılamıyor/);
-  assert.match(runCargoPython('gonder(', first).error, /okuyamadı/);
-  assert.match(runCargoPython('gonder("yan yol")', first).error, /servis/);
-  assert.match(runCargoPython('gonder("kopru")', first).error, /hâlâ koli var/);
-  assert.match(runCargoPython('for x in agirliklar:\n    for y in agirliklar:\n        gonder("servis")', first).error, /üç koli var/);
+test('throwing newspaper locks onto nearby mailbox and delivers on parabolic landing', () => {
+  let state = startPaperRoute(newPaperRoute());
+  // Ride forward near the first mailbox (Huş Evi at x=50, z=55)
+  for (let i = 0; i < 16; i++) {
+    state = stepPaperRoute(state, { ...idle, throttle: true }, 0.04);
+  }
+  const lock = findLockTarget(state);
+  assert.ok(lock);
+
+  state = throwPaper(state);
+  assert.equal(state.papers.length, 1);
+  assert.equal(state.papers[0].targetId, lock.id);
+
+  // Step flight until paper lands in mailbox
+  for (let i = 0; i < 30 && state.delivered === 0; i++) {
+    state = stepPaperRoute(state, idle, 0.03);
+  }
+  assert.equal(state.delivered, 1);
+  assert.ok(state.score >= 100);
 });
 
-test('a route function with if and an early return is accepted', () => {
-  const source = `def rota(agirlik):
-    if int(agirlik) > kopru_siniri:
-        return "servis"
-    return "kopru"
+test('running out of time opens Python if rescue question and wrong answer ends the round', () => {
+  let state = startPaperRoute(newPaperRoute());
+  state = { ...state, timeLeft: 0.02 };
+  state = stepPaperRoute(state, idle, 0.04);
+  assert.equal(state.phase, 'question');
 
-for agirlik in agirliklar:
-    gonder(rota(agirlik))`;
-  assert.ok(runCargoPython(source, cargoShift(3)).message);
+  const rescued = answerCargoQuestion(state, 'if');
+  assert.equal(rescued.phase, 'run');
+  assert.equal(rescued.life, false);
+  assert.ok(rescued.timeLeft >= 25);
+
+  const failed = answerCargoQuestion(state, 'else');
+  assert.equal(failed.phase, 'lost');
+  assert.equal(failed.wrongAnswer, true);
 });

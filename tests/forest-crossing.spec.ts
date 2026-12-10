@@ -14,9 +14,13 @@ for (const method of ['Oyuna gir', 'Misafir olarak oyna']) {
       expect(scenery?.y).toBeGreaterThan((guest?.y ?? 0) + (guest?.height ?? 0));
     }
     if (method === 'Oyuna gir') {
-      await page.getByRole('button', { name: 'Deneme bilgilerini doldur' }).click();
+      await page.getByRole('button', { name: 'Hesap oluştur' }).click();
+      await page.getByLabel('Oyuncu adı').fill('orman_oyuncu');
+      await page.getByLabel('Şifre').fill('kod123');
+      await page.getByRole('button', { name: 'Hesap oluştur ve gir', exact: true }).click();
+    } else {
+      await page.getByRole('button', { name: method, exact: true }).click();
     }
-    await page.getByRole('button', { name: method, exact: true }).click();
     const scene = page.getByTestId('orman-gecis-animasyonu');
     await expect(scene).toBeVisible();
     await expect(form).toHaveCount(0);

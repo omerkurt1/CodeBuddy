@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { StyleSheet, View } from 'react-native';
 import { LoadingScreen, PrimaryButton, ErrorMessage } from './components/ui';
 import {
+  ALL_CODING_CONCEPTS,
   awardPoints as dbAwardPoints,
   createClass as dbCreateClass,
   enterGuest as dbEnterGuest,
@@ -12,6 +13,7 @@ import {
   logoutSession as dbLogoutSession,
   markDemoCompleted as dbMarkDemoCompleted,
   markLessonProgress,
+  readAllConceptMastery as dbReadAllConceptMastery,
   readClassLeaderboard,
   readConceptMastery as dbReadConceptMastery,
   readSession,
@@ -44,6 +46,7 @@ type SessionContextValue = {
   leaveClass: () => Promise<void>;
   addPoints: (gameId: string, points: number, reason?: string) => Promise<void>;
   getLeaderboard: () => Promise<ClassLeaderboard | null>;
+  getAllConceptMastery: () => Promise<ConceptMastery[]>;
   getConceptMastery: (concept: CodingConcept) => Promise<ConceptMastery>;
   recordConceptResult: (concept: CodingConcept, correct: boolean, pointsIfCorrect: number, reason?: string) => Promise<ConceptAttemptResult>;
 };
@@ -139,6 +142,10 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
     return dbReadConceptMastery(database, concept);
   }, [database]);
 
+  const getAllConceptMastery = useCallback(async () => {
+    return dbReadAllConceptMastery(database);
+  }, [database]);
+
   const recordConceptResult = useCallback(async (
     concept: CodingConcept,
     correct: boolean,
@@ -179,6 +186,7 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
         leaveClass,
         addPoints,
         getLeaderboard,
+        getAllConceptMastery,
         getConceptMastery,
         recordConceptResult,
       }}
@@ -250,6 +258,16 @@ export function TemporaryGuestSessionProvider({ children }: { children: ReactNod
     },
     async getLeaderboard() {
       return null;
+    },
+    async getAllConceptMastery() {
+      return ALL_CODING_CONCEPTS.map((concept) => masteryRef.current[concept] ?? {
+        concept,
+        level: 1,
+        streak: 0,
+        wrong_streak: 0,
+        correct_count: 0,
+        wrong_count: 0,
+      });
     },
     async getConceptMastery(concept) {
       return masteryRef.current[concept] ?? {

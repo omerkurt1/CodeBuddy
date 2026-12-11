@@ -94,7 +94,7 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
       const pressedButton = event.target instanceof HTMLElement && event.target.closest('button, [role="button"]');
       if (!event.repeat && (event.code === 'ArrowUp' || event.code === 'Space' && !pressedButton)) {
         event.preventDefault();
-        pushCode(hud.difficulty === 'kolay' ? 'zipla()' : 'yukseklik = int("12")', 'Engeli aş!');
+        pushCode(hud.difficulty === 'kolay' ? 'zipla()' : 'zipla(yukseklik=12)', 'Engeli aş!');
         setGame(requestJump);
       }
     }
@@ -147,11 +147,12 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
               <InStageChallengeOverlay
                 question={hud.currentQuestion}
                 mode="rescue"
+                liveContext={`${layout.name} · Yıldız: ${game.stars.length}`}
                 compact={!wide}
                 record={analysis.record}
                 onResolve={(passed) => {
                   advanceQuestion();
-                  if (passed) pushCode('can = can + int("1")', '+1 ekstra can!');
+                  if (passed) pushCode('can = can + int("1")', 'Metin "1" sayıya çevrildi: +1 can!');
                   setGame((state) => reviveDuck(state, passed ? 'int' : undefined));
                 }}
               />
@@ -173,7 +174,7 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
               <View style={s.dialog}>
                 <Copy accessibilityRole="header" style={s.dialogTitle}>{game.phase === 'won' ? 'Finişe ulaştın!' : 'Koşu bitti'}</Copy>
                 <Copy style={s.body}>{game.wrong ? 'int() ile metni tam sayıya çevirebilirsin.' : `${game.stars.length} / ${layout.stars.length} yıldız topladın.`}</Copy>
-                <GameReviewLink answers={analysis.answers} />
+                <GameReviewLink answers={analysis.answers} codeLog={hud.liveEntries} />
                 {game.phase === 'won' && game.route + 1 < routes.length && <Action style={s.primary}
                   onPress={() => { analysis.reset(); setGame(newDuckRun(game.route + 1)); }}>
                   <Copy style={s.actionLabel}>Sonraki parkur</Copy>

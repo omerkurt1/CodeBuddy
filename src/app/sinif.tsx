@@ -231,6 +231,16 @@ export default function JoinClassScreen() {
             Öğretmeninin paylaştığı QR kodu okut ya da sınıf kodunu yaz, sınıf sıralamasında arkadaşlarınla yarış.
           </Copy>
 
+          <View style={s.privacyBanner} testID="offline-class-banner">
+            <Feather name="shield" size={18} color={p.cardInk} />
+            <View style={s.privacyBody}>
+              <Copy style={s.privacyTitle}>Çevrimdışı Demo Sınıfı ve Gizlilik Modu</Copy>
+              <Copy style={s.privacyCopy}>
+                Sınıf kodları, QR kodları ve demo arkadaş listeleri cihazında yerel SQLite veritabanında çalışır. Dış sunucuya kişisel veri gönderilmez; çoklu cihaz senkronizasyonu Faz 2 yol haritasındadır.
+              </Copy>
+            </View>
+          </View>
+
           {!!error && <ErrorMessage message={error} />}
           {!!notice && (
             <View style={s.noticeBox} accessibilityLiveRegion="polite">
@@ -261,7 +271,9 @@ export default function JoinClassScreen() {
                 <View style={s.card}>
                   <View style={s.activeHead}>
                     <View style={s.activeTitles}>
-                      <Copy style={s.activeBadge}>Aktif sınıfın</Copy>
+                      <Copy style={s.activeBadge}>
+                        {DEMO_CLASSES.some((c) => c.code === session.class_code) ? 'Aktif sınıfın (Yerel Demo)' : 'Aktif sınıfın (Yerel)'}
+                      </Copy>
                       <Copy accessibilityRole="header" style={s.cardTitle}>{session.class_name}</Copy>
                       <Copy style={s.codeBig}>Sınıf Kodu: {session.class_code}</Copy>
                     </View>
@@ -541,4 +553,17 @@ const s = StyleSheet.create({
   },
   demoCode: { fontFamily: fonts.black, fontSize: 13, color: p.accentInk },
   demoName: { fontFamily: fonts.bold, fontSize: 13, color: p.cardInk },
+  privacyBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 13,
+    borderRadius: 16,
+    backgroundColor: p.surfaceInner,
+    borderWidth: 1.5,
+    borderColor: p.line,
+  },
+  privacyBody: { flex: 1, gap: 2 },
+  privacyTitle: { fontFamily: fonts.extraBold, fontSize: 13.5, color: p.cardInk },
+  privacyCopy: { fontSize: 13, lineHeight: 19, color: p.cardMuted },
 });

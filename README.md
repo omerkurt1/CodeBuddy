@@ -3,19 +3,37 @@ CodeBuddy, 8–12 yaşındaki çocukların mini oyunlar oynayarak kodlama öğre
 Her oyunun kendine özgü bir görseli olacak ve çocuk ilgisini çeken oyunu seçip doğrudan başlayabilecek. Bir oyunda nişan alma mekaniğini kodla birleştirebilir, başka bir oyunda sırayla yapılması gereken hamleleri kod satırlarına dönüştürebiliriz. Göreve göre çocuk hazır bir kodu düzenleyecek, eksik bir ifadeyi tamamlayacak veya kısa bir komutu kendisi yazacak. 
 
 Çocuk takıldığında ekibin hazırladığı çözüm yolunu inceleyebilecek veya sohbet asistanına soru sorabilecek. Asistan, açıklamasını çocuğun oynadığı göreve, varsa son hatasına ve o görev için hazırlanan çözüm yoluna dayandıracak.
-Teknoloji yığını 
-Alan	                     Teknoloji	                                      CodeBuddy’deki görevi
-Mobil uygulama	React Native, Expo, TypeScript, Expo Router	Android ve iOS için oyunları, kod ekranını ve uygulama içi geçişleri geliştirmek.
-Cihazda veri saklama	SQLite (expo-sqlite)	Oyun ilerlemesini ve uygulama ayarlarını telefonda saklamak.
-Sunucu ve API	Node.js LTS, Express, TypeScript	Mobil uygulamadan gelen istekleri karşılamak ve sohbet asistanını çalıştırmak.
-Sunucu veri tabanı	MySQL, Prisma ORM	Sunucuda tutulacak verileri ve veri tabanı şemasındaki değişiklikleri yönetmek.
-Test	Vitest, Maestro	Oyun kurallarını ve mobil uygulamadaki ekran akışlarını test etmek.
-Kod ve otomasyon	GitHub, GitHub Actions	Kod tabanını tutmak ve otomatik kontrolleri çalıştırmak.
-Mobil test dağıtımı	EAS Build, EAS Update	Telefona kurulabilen test sürümlerini hazırlamak ve uyumlu güncellemeleri dağıtmak.
-Web önizlemesi	Vercel	Web uyumlu bir demo hazırlandığında tarayıcıdan açılabilen test bağlantısı paylaşmak.
+### Mevcut Çalışan Prototip Teknolojileri
 
+| Alan | Teknoloji | CodeBuddy’deki görevi |
+| --- | --- | --- |
+| Mobil ve web arayüz | React Native, Expo, TypeScript, Expo Router | Oyunlar, canlı kod akışı, Beceri Karnesi ve ekran geçişleri. |
+| Cihazda veri saklama | SQLite (`expo-sqlite`) + PBKDF2 | Oturum, sınıf sıralaması, kavram ustalığı (`concept_mastery`) ve ders ilerlemesini cihazda saklamak. |
+| Cihaz içi Python yorumlayıcısı | `@lezer/python` + `lessonPython` + `pythonExplain` | Dış sunucuya veri göndermeden Python sözdizimi ayrıştırma, çocuk dostu hata tanısı ve Türkçe okunuş üretimi. |
+| Doğrulama ve test | `node --test`, Playwright, TypeScript (`tsc`) | 50+ birim testi ile oyun/yorumlayıcı kurallarını ve tarayıcı E2E akışlarını doğrulamak. |
+| Kod ve otomasyon | GitHub, GitHub Actions, Expo Web | Kod tabanını yönetmek ve otomatik kontrolleri çalıştırmak. |
 
-Mini oyunlar ve hazır çözüm yolları çevrimdışı çalışacak. Sohbet asistanı için internet bağlantısı gerekecek. Mobil uygulama, sunucudaki verilere Express API üzerinden erişecek. Yapay zekâ servisinin API anahtarı sunucuda tutulacak.
+### Faz 2 / Sunucu Yol Haritası
+
+| Alan | Planlanan Teknoloji | Planlanan görevi |
+| --- | --- | --- |
+| Sunucu ve API | Node.js LTS, Express, TypeScript | Uzaktan sınıf senkronizasyonu ve uzman onaylı açıklama servisi. |
+| Sunucu veritabanı | MySQL, Prisma ORM | Kurumsal izinli araştırma ve kullanıcı kayıtlarını yönetmek. |
+| Mobil / Web dağıtım | EAS Build, EAS Update, Vercel | Mağaza test sürümleri ve çevrimiçi demo yayını. |
+
+Mevcut prototipte tüm mini oyunlar, hazır çözüm yolları, Python yorumlayıcısı ve Beceri Karnesi tamamen çevrimdışı olarak cihazda çalışır; çocukların kişisel verileri dış yapay zekâ servislerine gönderilmez.
+
+### Eğitim ve Dil Anlaşılabilirliği Özellikleri
+
+- **Beceri Karnesi (`concept_mastery`):** `Öğrenme Rotası` sekmesinde 5 temel Python kavramındaki (Döngüler ve Koşullar, Değişkenler, Tür Dönüşümü, Listeler, Fonksiyonlar) seviye (Lv.1–Lv.4) ve doğruluk oranı takip edilir.
+- **Türkçe Okunuş ve Sözdizimi Renklendirmesi:** Kod kartlarında anahtar kelimeler, metinler, sayılar ve yorumlar renklendirilir; tek dokunuşla her satırın Türkçe okunuşu açılıp kapatılabilir.
+- **Çocuk Dostu Python Sözdizimi Tanıları:** Eksik `:`, `if` içinde tek `=`, kapanmamış tırnak/parantez veya girinti hatalarında doğrudan anlaşılır Türkçe yönlendirme ve başarısız test karşılaştırma kartı gösterilir.
+
+### Doğrulama ve Kullanıcı Gözlemi
+
+- **Otomatik teknik doğrulama:** Proje; 52 birim testi (`npm test`), TypeScript tip denetimi (`npm run typecheck`), ESLint (`npm run lint`) ve Playwright tarayıcı akış testleri (`npm run test:e2e`) ile doğrulanır.
+- **Pedagojik ayrım:** *Kalkış İzni*, *Kod Mutfağı* ve *Hayvan Çiftliği* gibi doğrudan programlama oyunlarında kod sahneyi belirler; *Mahalle Kargo*, *Drag Yarışı*, *Basket Atma* ve *Bulut Parkuru* ise 4 seviyeli pratik soruları ve canlı kod akışıyla kavramları pekiştirir.
+- **Hedef yaş pilotu:** 8–12 yaş grubuyla yapılacak sınıf içi kullanılabilirlik ve öğrenme aktarımı gözlemleri (yardım kullanımı, sözdizimi hata türleri ve yardımsız yeni görev başarısı) ilgili etik/kurum izinleri sonrasında yürütülür.
 
 ## Expo prototipini çalıştır
 
@@ -58,7 +76,7 @@ Tilki [Vuena Cute Pets & Wildlife ücretsiz paketinden](https://vuena.itch.io/bl
 
 ## İki Kişilik Dart ve Basket Atma
 
-Dartta iki kişi aynı cihazda sırayla üçer ok atar. İkinci atışındaki Python sorusunu doğru yanıtlayan oyuncu 10 puan kazanır. Basket Atma tek kişilik. Topu sürükleyerek ya da yön ve güç düğmeleriyle atabilirsin. Üçüncü atıştan sonra doğru Python cevabı altıncı atışı açar.
+Dartta iki kişi aynı cihazda sırayla üçer ok atar. İkinci atışındaki Python sorusunu doğru yanıtlayan oyuncu 10 puan kazanır. Basket Atma hem 1 kişilik antrenman hem 2 kişilik aynı cihazda düello modunu destekler. Topu sürükleyerek ya da yön ve güç düğmeleriyle atabilirsin. Üçüncü atıştan sonra doğru Python cevabı 2x Altın Top bonusunu açar.
 
 Dart tahtası [Satyaki Mandal / Poly Haven Dartboard](https://polyhaven.com/a/dartboard), pota ve file [Armory_3D Basket ball and hoop](https://poly.pizza/m/i3LLacyQP4), top [Innerscene Basketball](https://www.innerscene.com/tools/library/3d-parts/basketball-3c93d030) kaynaklarından. Üçü de CC0 lisanslı. Spor ve mağara görselleri kaynak modellerden WebP olarak işlendi. Kareleri yeniden üretmek için kaynak dosyaları aynı klasöre koyup bpy 4.3, Pillow ve 7z okuyabilen tar kurulu ortamda çalıştır.
 

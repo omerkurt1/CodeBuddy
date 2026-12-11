@@ -1,4 +1,5 @@
 import { parser } from '@lezer/python';
+import { diagnosePythonSyntax } from './pythonExplain.ts';
 
 type Node = ReturnType<typeof parser.parse>['topNode'];
 type Scalar = string | number;
@@ -223,7 +224,11 @@ export function runLessonPython(text: string, values: Record<string, LessonValue
 
   try {
     tree.iterate({ enter(node) {
-      if (node.type.isError) fail(node.node, 'Python bu satırı okuyamadı. Yazımı ve girintiyi kontrol et.', 'syntax');
+      if (node.type.isError) {
+        const errLine = line(node.node.from);
+        const hint = diagnosePythonSyntax(source, errLine);
+        fail(node.node, hint ?? 'Python bu satırı okuyamadı. Yazımı ve girintiyi kontrol et.', 'syntax');
+      }
     } });
     const statements = children(tree.topNode);
     for (const statement of statements) {

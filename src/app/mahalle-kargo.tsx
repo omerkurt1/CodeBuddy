@@ -383,6 +383,7 @@ function PaperRouteGame({
                       key={modalChallenge.question.id}
                       question={modalChallenge.question}
                       mode={modalChallenge.mode}
+                      liveContext={`Teslimat: ${ui.delivered} / 7 posta kutusu · Puan: ${ui.score}`}
                       compact={compact}
                       record={analysis.record}
                       onCancel={() => setModalChallenge(null)}
@@ -404,6 +405,7 @@ function PaperRouteGame({
                       key={`rescue-${rescueQuestion.id}`}
                       question={rescueQuestion}
                       mode="rescue"
+                      liveContext={`Teslimat: ${ui.delivered} / 7 posta kutusu · Puan: ${ui.score}`}
                       compact={compact}
                       record={analysis.record}
                       onResolve={(passed) => {
@@ -468,7 +470,7 @@ function PaperRouteGame({
                           ? 'Devam etmek için kod sorusunu doğru çözmen gerekiyordu.'
                           : `${ui.delivered} / 7 posta kutusuna gazete ulaştırdın.`}
                     </Copy>
-                    <GameReviewLink answers={analysis.answers} />
+                    <GameReviewLink answers={analysis.answers} codeLog={liveEntries} />
                     <View style={s.readyActions}>
                       <Action accessibilityLabel="Hazırlık Koduyla Yeniden Oyna" onPress={handleWarmupStart} style={s.primaryBtn}>
                         <Feather name="code" size={17} color={theme.accentInk} />

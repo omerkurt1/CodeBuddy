@@ -33,13 +33,30 @@ const monoFont = Platform.select({
   default: 'Consolas, Monaco, monospace',
 });
 
-function HighlightedPython({ code, comment, compact }: { code: string; comment?: string; compact?: boolean }) {
-  const parts = code.split(/("[^"]*"|'[^']*'|\b\d+(?:\.\d+)?\b|\b(?:if|else|for|in|and|or|def|return|True|False)\b)/g);
+export function HighlightedPython({
+  code,
+  comment,
+  compact,
+  singleLine = true,
+}: {
+  code: string;
+  comment?: string;
+  compact?: boolean;
+  singleLine?: boolean;
+}) {
+  const parts = code.split(/(#[^\n]*|"[^"]*"|'[^']*'|\b\d+(?:\.\d+)?\b|\b(?:if|else|for|in|and|or|def|return|True|False)\b)/g);
 
   return (
-    <Text numberOfLines={1} ellipsizeMode="tail" style={[s.codeLine, compact && s.codeLineCompact]}>
+    <Text
+      numberOfLines={singleLine ? 1 : undefined}
+      ellipsizeMode={singleLine ? 'tail' : undefined}
+      style={[s.codeLine, compact && s.codeLineCompact]}
+    >
       {parts.map((part, idx) => {
         if (!part) return null;
+        if (part.startsWith('#')) {
+          return <Text key={idx} style={s.tokComment}>{part}</Text>;
+        }
         if (part.startsWith('"') || part.startsWith("'")) {
           return <Text key={idx} style={s.tokString}>{part}</Text>;
         }

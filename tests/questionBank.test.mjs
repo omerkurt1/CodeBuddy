@@ -20,6 +20,7 @@ import {
 } from '../src/data/questionBank.ts';
 import {
   initializeDatabase,
+  readAllConceptMastery,
   readConceptMastery,
   recordConceptAttempt,
   registerMember,
@@ -104,6 +105,14 @@ test('SQLite concept_mastery 2 dogruda seviye atlar, 2 yanlista seviye dusurur v
     assert.equal(w2.level, 1);
     assert.equal(w2.leveledDown, true);
     assert.equal(w2.totalPoints, 40);
+
+    const allMastery = await readAllConceptMastery(database);
+    assert.equal(allMastery.length, 5);
+    const dk = allMastery.find((m) => m.concept === 'donguler_kosullar');
+    assert.ok(dk);
+    assert.equal(dk.level, 1);
+    assert.equal(dk.correct_count, 2);
+    assert.equal(dk.wrong_count, 2);
   } finally {
     sqlite.close();
   }
@@ -148,4 +157,29 @@ test('Mahalle Kargo hazirlik/boost/kurtarma odulleri ve canli kod formati duzgun
   const rescued = applyCargoRescueResult(paused, true);
   assert.equal(rescued.phase, 'run');
   assert.equal(rescued.hearts, 1);
+});
+
+test('1. yanlis denemede cevap ifsa edilmez, fill tanisi ve debug failedCase uretilir', () => {
+  // Predict sorusunda hintMessage dogru cevabi icermemeli
+  const q1 = pickQuestionForLevel('donguler_kosullar', 1);
+  const wrongPredict = evaluateCodingQuestion(q1, 'Pas gec');
+  assert.equal(wrongPredict.correct, false);
+  assert.ok(wrongPredict.hintMessage);
+  assert.equal(wrongPredict.hintMessage.includes('At!'), false);
+
+  // Fill sorusunda '=' yerine '==' yazilmadiginda ozel tani mesaji donmeli
+  const q2Eq = QUESTION_BANK.find((q) => q.id === 'dk-l2-3');
+  assert.ok(q2Eq);
+  const wrongEq = evaluateCodingQuestion(q2Eq, '=');
+  assert.equal(wrongEq.correct, false);
+  assert.ok(wrongEq.hintMessage?.includes('çift işaret'));
+  assert.equal(wrongEq.hintMessage?.includes('Doğru parça'), false);
+
+  // Debug sorusunda basarisiz test durumu yapilandirilmis failedCase dondurmeli
+  const q3 = pickQuestionForLevel('donguler_kosullar', 3);
+  const wrongDebug = evaluateCodingQuestion(q3, q3.code);
+  assert.equal(wrongDebug.correct, false);
+  assert.ok(wrongDebug.failedCase);
+  assert.equal(wrongDebug.failedCase.expected, 'at');
+  assert.equal(wrongDebug.failedCase.actual, 'gec');
 });

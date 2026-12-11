@@ -7,10 +7,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Basket3DCanvas, playBasketSfx } from '../components/Basket3DCanvas';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { GameReviewLink, useGameReview } from '../components/GameReview';
+import { RememberLesson, useArcadeLesson } from '../components/LessonIntro';
 import { LiveCodeStrip } from '../components/LiveCodeStrip';
 import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
 import {
+  basketLesson,
   IDEAL_POWER,
   newBasketMatch,
   resolveBasketCode,
@@ -39,6 +41,20 @@ const theme = {
 } as const;
 
 export default function BasketGame() {
+  const learning = useArcadeLesson(basketLesson, 'Sahaya çık');
+  if (learning.intro) return learning.intro;
+  return <BasketCourt review={learning.review} remember={learning.remember} paused={learning.paused} />;
+}
+
+function BasketCourt({
+  review,
+  remember,
+  paused,
+}: {
+  review: React.ReactNode;
+  remember: () => void;
+  paused: boolean;
+}) {
   const { addPoints } = useSession();
   const viewport = useWindowDimensions();
   const compact = viewport.width < 520;
@@ -102,8 +118,10 @@ export default function BasketGame() {
       pushCode(
         hud.difficulty === 'kolay'
           ? `skor = skor + ${pts}`
-          : `if isabet: puan = puan + int("${pts}")`,
-        `${pName} ${next.ball.swish ? 'SWISH!' : 'BASKET!'}`,
+          : 'skor = skor + int(tabela)',
+        hud.difficulty === 'kolay'
+          ? `${pName} ${next.ball.swish ? 'SWISH!' : 'BASKET!'}`
+          : `tabela = "${pts}" -> ${pName} ${next.ball.swish ? 'SWISH!' : 'BASKET!'}`,
       );
     }
   }, [pushCode, hud.difficulty]);
@@ -132,7 +150,7 @@ export default function BasketGame() {
     const deg = Math.round(shotAimX * 15);
     pushCode(
       hud.difficulty === 'kolay'
-        ? `guc = ${pct}; aci = ${deg}`
+        ? `sut_at(guc=${pct}, aci=${deg})`
         : `sut_at(guc=int("${pct}"), aci=${deg})`,
       stateRef.current.players[stateRef.current.currentPlayer].name,
     );
@@ -144,7 +162,7 @@ export default function BasketGame() {
 
   // Physics loop (runs during flight and turnEnd)
   useEffect(() => {
-    if (ui.phase !== 'flight' && ui.phase !== 'turnEnd') return;
+    if (paused || (ui.phase !== 'flight' && ui.phase !== 'turnEnd')) return;
     let last = performance.now();
     let raf = 0;
 
@@ -162,7 +180,7 @@ export default function BasketGame() {
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [ui.phase, flushSfxAndCode, syncUi]);
+  }, [paused, ui.phase, flushSfxAndCode, syncUi]);
 
   // Hold-to-charge oscillating power meter
   useEffect(() => {
@@ -243,6 +261,7 @@ export default function BasketGame() {
   return (
     <SafeAreaView style={s.page}>
       <StatusBar style="light" />
+      {review}
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={[s.shell, { width }]}>
           {/* Header */}
@@ -262,6 +281,8 @@ export default function BasketGame() {
               <Feather name={muted ? 'volume-x' : 'volume-2'} size={20} color={theme.ink} />
             </Action>
           </View>
+
+          <RememberLesson onPress={remember} ink={theme.accent} />
 
           {/* 1P / 2P Scoreboard */}
           <View style={s.scoreBar}>
@@ -344,12 +365,13 @@ export default function BasketGame() {
                 mode="boost"
                 heading={`${activeName} · Altın Top Kodu`}
                 rewardText="2x Puan · Altın Top"
+                liveContext={`${ui.spotLabel} (+${ui.spotPoints} p) · Skor: ${ui.currentPlayer === 0 ? ui.p0Score : ui.p1Score}`}
                 compact={compact}
                 record={analysis.record}
                 onResolve={(passed) => {
                   advanceQuestion();
                   if (passed) {
-                    pushCode('altin_top = True; carpan = int("2")', `${activeName} 2x Altın Top!`);
+                    pushCode('carpan = 2', `${activeName} 2x Altın Top!`);
                   }
                   const next = resolveBasketCode(stateRef.current, passed);
                   stateRef.current = next;
@@ -399,7 +421,7 @@ export default function BasketGame() {
                       ? `Turuncu: ${ui.p0Score} p (${ui.p0Made} isabet) · Mavi: ${ui.p1Score} p (${ui.p1Made} isabet)`
                       : `${TOTAL_ROUNDS} turda toplam ${ui.p0Made} isabet ve ${ui.p0Score} puan topladın.`}
                   </Copy>
-                  <GameReviewLink answers={analysis.answers} />
+                  <GameReviewLink answers={analysis.answers} codeLog={hud.liveEntries} />
                   <View style={s.dialogActions}>
                     <Action
                       accessibilityLabel="Rövanş oyna"

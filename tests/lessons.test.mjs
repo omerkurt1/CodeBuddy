@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { evaluateExercise, exercises } from '../src/data/lessons.ts';
 import { runLessonPython } from '../src/data/lessonPython.ts';
+import { explainPythonLine } from '../src/data/pythonExplain.ts';
 import { launchStarter, lessonLaunchChecks, runLaunchPython } from '../src/data/launch.ts';
 import { danceStarter, runDancePython } from '../src/data/dance.ts';
 
@@ -41,4 +42,21 @@ test('launch lesson tests both sides of the boundary and dance plays extra repet
   const extra = runDancePython(danceStarter.replace('range(1)', 'range(4)'));
   assert.equal(extra.status, 'recipe');
   assert.equal(extra.steps.filter((step) => step.command === 'ayak_oyunu').length, 4);
+});
+
+test('syntax diagnostics give child-friendly Turkish hints and explainPythonLine translates Python', () => {
+  const run = (source) => runLessonPython(source, { x: 1 }, 'cikti');
+  assert.match(run('if x == 1\n    cikti(x)').message, /iki nokta \(:\)/);
+  assert.match(run('if x = 1:\n    cikti(x)').message, /çift ==/);
+  assert.match(run('cikti("merhaba)').message, /tırnak/);
+  assert.match(run('If x == 1:\n    cikti(x)').message, /küçük harfle/);
+  assert.match(run('cikti(1').message, /parantezi/);
+
+  assert.equal(explainPythonLine('for kutu in kutular:'), 'kutular içindeki her kutu için:');
+  assert.equal(explainPythonLine('if sarj >= 80:'), 'eğer sarj büyük veya eşitse 80 ise:');
+  assert.equal(explainPythonLine('else:'), 'değilse:');
+  assert.equal(explainPythonLine('def porsiyon(adet):'), 'porsiyon adlı komutu tanımla (girdi: adet):');
+  assert.equal(explainPythonLine('return adet * 2'), 'adet * 2 sonucunu geri ver');
+  assert.equal(explainPythonLine('print("Turbo")'), '"Turbo" değerini ekrana yaz');
+  assert.equal(explainPythonLine('hiz = hiz + 15'), 'hiz değerini 15 artır');
 });

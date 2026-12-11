@@ -63,7 +63,15 @@ function duration(ms: number) {
   return `${Math.floor(seconds / 60)} dk ${seconds % 60} sn`;
 }
 
-type Summary = { answers: readonly GameAnswer[]; detail?: string; recap?: string; retry?: () => void; retryLabel?: string };
+export type CodeLogEntry = { code: string; comment?: string };
+type Summary = {
+  answers: readonly GameAnswer[];
+  codeLog?: readonly CodeLogEntry[];
+  detail?: string;
+  recap?: string;
+  retry?: () => void;
+  retryLabel?: string;
+};
 const c = {
   cover: '#27534A', binding: '#153932', paper: '#F6F8FF', edge: '#CBD6ED',
   ink: '#192A42', muted: '#485D76', green: '#265F4A', red: '#9B354D',
@@ -76,7 +84,18 @@ function PageHeading({ title }: { title: string }) {
   </View>;
 }
 
-function SummaryPage({ answers, detail, showNotes, dismiss, retry, retryLabel }: Summary & {
+function recentUniqueCodeLog(codeLog?: readonly CodeLogEntry[]) {
+  if (!codeLog?.length) return [];
+  const deduped: CodeLogEntry[] = [];
+  for (const entry of codeLog) {
+    if (deduped[deduped.length - 1]?.code !== entry.code) {
+      deduped.push(entry);
+    }
+  }
+  return deduped.slice(-4);
+}
+
+function SummaryPage({ answers, codeLog, detail, showNotes, dismiss, retry, retryLabel }: Summary & {
   showNotes: () => void; dismiss?: () => void;
 }) {
   const correct = answers.filter((item) => item.correct).length;
@@ -87,6 +106,7 @@ function SummaryPage({ answers, detail, showNotes, dismiss, retry, retryLabel }:
     { label: 'Yanlış', value: wrong, color: c.red },
     { label: 'Cevap süresi', value: answers.length ? duration(time) : '—', color: c.ink },
   ];
+  const turnCode = recentUniqueCodeLog(codeLog);
   return <>
     <PageHeading title="Oyun özeti" />
     {detail && <Copy style={s.body}>{detail}</Copy>}
@@ -104,6 +124,17 @@ function SummaryPage({ answers, detail, showNotes, dismiss, retry, retryLabel }:
         <Copy style={s.body}>{duration(item.elapsedMs)}</Copy>
       </View>)}
     </View> : <Copy style={s.body}>Bu turda cevaplanan soru yok.</Copy>}
+    {turnCode.length > 0 && (
+      <View style={s.codeLogBox} testID="review-turn-code">
+        <Copy style={s.codeLogHeading}>Bu turda çalışan Python kodları</Copy>
+        {turnCode.map((entry, idx) => (
+          <View key={`${idx}-${entry.code}`} style={s.codeLogItem}>
+            <Copy style={s.codeLogLine}>{entry.code}</Copy>
+            {entry.comment ? <Copy style={s.codeLogComment}>{`# ${entry.comment}`}</Copy> : null}
+          </View>
+        ))}
+      </View>
+    )}
     <View style={s.actions}>
       <MenuButton label={wrong ? 'Hataları gör' : 'Buddy’nin notu'} icon="book-open" onPress={showNotes} primary />
       {retry && <MenuButton label={retryLabel ?? 'Yeniden oyna'} icon="rotate-ccw" onPress={retry} />}
@@ -244,12 +275,12 @@ export function GameReview(props: Summary) {
   return <ReviewNotebook {...props} />;
 }
 
-export function GameReviewLink({ answers, detail, recap, label = 'Oyun özeti', primary = true }:
-  Pick<Summary, 'answers' | 'detail' | 'recap'> & { label?: string; primary?: boolean }) {
+export function GameReviewLink({ answers, codeLog, detail, recap, label = 'Oyun özeti', primary = true }:
+  Pick<Summary, 'answers' | 'codeLog' | 'detail' | 'recap'> & { label?: string; primary?: boolean }) {
   const [open, setOpen] = useState(false);
   return <>
     <MenuButton label={label} icon="book" onPress={() => setOpen(true)} primary={primary} style={s.summaryLink} />
-    {open && <ReviewNotebook answers={answers} detail={detail} recap={recap} dismiss={() => setOpen(false)} />}
+    {open && <ReviewNotebook answers={answers} codeLog={codeLog} detail={detail} recap={recap} dismiss={() => setOpen(false)} />}
   </>;
 }
 
@@ -291,6 +322,16 @@ const s = StyleSheet.create({
   codeLabel: { fontFamily: fonts.extraBold, fontSize: 13 },
   code: { color: c.ink, fontSize: 14, lineHeight: 20,
     fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'Consolas, monospace' }) },
+  codeLogBox: { backgroundColor: '#192A42', borderRadius: 10, padding: 11, gap: 6 },
+  codeLogHeading: { color: '#FFD052', fontFamily: fonts.extraBold, fontSize: 12.5 },
+  codeLogItem: { gap: 1, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)', paddingTop: 5 },
+  codeLogLine: {
+    color: '#F4F9FC',
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'Consolas, monospace' }),
+  },
+  codeLogComment: { color: '#9CC4D8', fontFamily: fonts.bold, fontSize: 11.5 },
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 },
   summaryLink: { alignSelf: 'flex-start' },
   leaf: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1, transformOrigin: '50% 0%' },

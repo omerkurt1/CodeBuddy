@@ -82,9 +82,17 @@ export type CodingQuestion = {
   explanation: string;
 };
 
+export type FailedTestCase = {
+  label: string;
+  expected: string;
+  actual: string;
+};
+
 export type EvaluationResult = {
   correct: boolean;
   message: string;
+  hintMessage?: string;
+  failedCase?: FailedTestCase;
   attemptCode: string;
   expectedCode: string;
 };
@@ -816,6 +824,7 @@ export function evaluateCodingQuestion(question: CodingQuestion, rawSubmission: 
     return {
       correct,
       message: correct ? `Doğru! ${question.explanation}` : `Doğru cevap: ${answer}. ${question.explanation}`,
+      hintMessage: correct ? undefined : question.hints[0],
       attemptCode: trimmed ? `Tahmin: ${trimmed}` : 'Seçim yapılmadı',
       expectedCode: `Tahmin: ${answer}`,
     };
@@ -825,9 +834,22 @@ export function evaluateCodingQuestion(question: CodingQuestion, rawSubmission: 
     const answer = question.answer ?? '';
     const validAnswers = question.accepts ?? [answer];
     const correct = validAnswers.includes(trimmed);
+    let hintMessage: string | undefined;
+    if (!correct) {
+      if (answer === '==' && trimmed === '=') {
+        hintMessage = 'Tek = değer atar; eşitlik sormak için çift işaret kullan.';
+      } else if (answer === '>=' && trimmed === '>') {
+        hintMessage = '> işareti sınır değerini dahil etmez; "büyük veya eşit" için yanına = ekle.';
+      } else if (answer === '<=' && trimmed === '<') {
+        hintMessage = '< işareti sınır değerini dahil etmez; "küçük veya eşit" için yanına = ekle.';
+      } else {
+        hintMessage = question.hints[0];
+      }
+    }
     return {
       correct,
       message: correct ? `Harika! ${question.explanation}` : `Doğru parça: ${answer}. ${question.explanation}`,
+      hintMessage,
       attemptCode: question.code.replace('___', () => trimmed || '?'),
       expectedCode: question.code.replace('___', () => answer),
     };
@@ -869,6 +891,11 @@ export function evaluateCodingQuestion(question: CodingQuestion, rawSubmission: 
       return {
         correct: false,
         message: `${sample.label} için beklenen sonuç "${String(sample.expected)}", gelen ise "${String(output.value)}".`,
+        failedCase: {
+          label: sample.label,
+          expected: String(sample.expected),
+          actual: String(output.value),
+        },
         attemptCode: trimmed,
         expectedCode: check.solution,
       };

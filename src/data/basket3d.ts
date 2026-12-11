@@ -511,3 +511,14 @@ export function stepBasket3D(state: BasketMatchState, dt: number): BasketMatchSt
     sfxQueue,
   };
 }
+
+export const basketLesson = {
+  topic: 'Skor tabelası ve tür dönüşümü',
+  intro: 'Potadaki skor tabelası puanı bazen metin olarak gönderir. Sayıyla toplama yapabilmek için int() ile metni tam sayıya çeviririz.',
+  examples: ['tabela = "3"  # metin', 'puan = int(tabela)  # 3', 'skor = skor + puan'],
+  captions: [
+    'Tırnak içindeki "3" bir metindir; doğrudan sayıya eklenemez.',
+    'int() metin olarak gelen "3" değerini tam sayıya çevirir.',
+    'Artık puanı mevcut skora güvenle ekleyebiliriz.',
+  ],
+} as const;

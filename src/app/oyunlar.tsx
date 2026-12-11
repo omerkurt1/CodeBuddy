@@ -24,8 +24,9 @@ import {
   SUSHI_GAME_ID,
   TREASURE_GAME_ID,
   type ClassLeaderboard,
+  type ConceptMastery,
 } from '../data/storage';
-import { difficultyMeta, type GameDifficulty } from '../data/questionBank';
+import { CONCEPT_LABELS, difficultyMeta, levelMeta, type GameDifficulty } from '../data/questionBank';
 import { useSession } from '../SessionProvider';
 import { colors, fonts } from '../theme';
 
@@ -135,8 +136,17 @@ export default function LibraryScreen() {
   const [difficultyFilter, setDifficultyFilter] = useState<'Hepsi' | DifficultyLevel>('Hepsi');
   const [pendingGame, setPendingGame] = useState<{ route: GalleryRoute; title: string } | null>(null);
   const [leaderboard, setLeaderboard] = useState<ClassLeaderboard | null>(null);
+  const [masteryList, setMasteryList] = useState<ConceptMastery[]>([]);
   const [error, setError] = useState('');
-  const { session, logout, getLeaderboard } = useSession();
+  const { session, logout, getLeaderboard, getAllConceptMastery } = useSession();
+
+  useEffect(() => {
+    let active = true;
+    void getAllConceptMastery().then((items) => {
+      if (active) setMasteryList(items);
+    });
+    return () => { active = false; };
+  }, [session.auth_mode, session.active_user_id, session.user_points, tab, getAllConceptMastery]);
 
   useEffect(() => {
     if (tab !== 'siralama') return;
@@ -180,6 +190,11 @@ export default function LibraryScreen() {
     '/hazine-avcisi': treasureCompleted, '/dans-kombosu': danceCompleted, '/kalkis-izni': launchCompleted,
     '/hayvan-ciftligi': farmCompleted, '/kod-mutfagi': kitchenCompleted === 2,
   };
+  const isRouteCompleted = (route: GalleryRoute) =>
+    completion[route] ?? session.completed_game_ids.includes(route.slice(1));
+
+  const totalCorrect = masteryList.reduce((sum, item) => sum + item.correct_count, 0);
+  const totalAttempts = masteryList.reduce((sum, item) => sum + item.correct_count + item.wrong_count, 0);
 
   const filteredGames = games.filter((game) => {
     const langOk = languageFilter === 'Tümü' || game.language === languageFilter;
@@ -373,6 +388,48 @@ export default function LibraryScreen() {
                 </View>
               </View>
 
+              <View style={styles.modelStrip} testID="learning-model-strip">
+                <View style={[styles.modelCard, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
+                  <View style={styles.modelHead}>
+                    <Feather name="terminal" size={16} color={p.accentInk} />
+                    <Copy style={[styles.modelTitle, { color: p.cardInk }]}>Kodla Yönet (Doğrudan Programlama)</Copy>
+                  </View>
+                  <Copy style={[styles.modelBody, { color: p.cardMuted }]}>
+                    Kalkış İzni, Kod Mutfağı ve Hayvan Çiftliği oyunlarında yazdığın Python kodu sahneyi doğrudan yönetir.
+                  </Copy>
+                  <Action
+                    accessibilityLabel="Kalkış İzni’ni dene"
+                    focusColor={p.focus}
+                    onPress={() => router.push('/kalkis-izni')}
+                    style={[styles.modelBtn, { backgroundColor: p.secondaryBtn, borderColor: p.line, borderBottomColor: p.depth }]}
+                    pressedStyle={styles.chipPressed}
+                  >
+                    <Copy style={[styles.modelBtnText, { color: p.cardInk }]}>Kalkış İzni’ni dene</Copy>
+                    <Feather name="arrow-right" size={14} color={p.accentInk} />
+                  </Action>
+                </View>
+
+                <View style={[styles.modelCard, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
+                  <View style={styles.modelHead}>
+                    <Feather name="zap" size={16} color={p.accentInk} />
+                    <Copy style={[styles.modelTitle, { color: p.cardInk }]}>Oyna ve Pekiştir (Pratik Modu)</Copy>
+                  </View>
+                  <Copy style={[styles.modelBody, { color: p.cardMuted }]}>
+                    Mahalle Kargo, Drag Yarışı, Basket Atma ve Bulut Parkuru canlı kod akışı ve 4 seviyeli sorularla kavramları pekiştirir.
+                  </Copy>
+                  <Action
+                    accessibilityLabel="Mahalle Kargo’yu dene"
+                    focusColor={p.focus}
+                    onPress={() => setPendingGame({ route: '/mahalle-kargo', title: 'Mahalle Kargo' })}
+                    style={[styles.modelBtn, { backgroundColor: p.secondaryBtn, borderColor: p.line, borderBottomColor: p.depth }]}
+                    pressedStyle={styles.chipPressed}
+                  >
+                    <Copy style={[styles.modelBtnText, { color: p.cardInk }]}>Mahalle Kargo’yu dene</Copy>
+                    <Feather name="arrow-right" size={14} color={p.accentInk} />
+                  </Action>
+                </View>
+              </View>
+
               {shelves.map((shelf) => (
                 <View key={shelf.id} style={styles.shelf}>
                   <View style={styles.shelfHead}>
@@ -394,17 +451,18 @@ export default function LibraryScreen() {
                   >
                     {shelf.routes.map((route) => {
                       const [, title, label, topic, art, tint, contain] = galleryByRoute[route];
+                      const done = isRouteCompleted(route);
                       return (
                         <GameTile
                           key={route}
                           palette={tilePalette}
-                          label={(completion[route] ? title + ', tamamlandı. Tekrar oyna' : label) + ', ' + topic}
+                          label={(done ? title + ', tamamlandı. Tekrar oyna' : label) + ', ' + topic}
                           title={title}
                           topic={topic}
                           art={art}
                           tint={contain ? '#F2F4F6' : colors[tint]}
                           contain={contain}
-                          completed={completion[route]}
+                          completed={done}
                           width={shelfCardWidth}
                           onPress={() => {
                             if (DIFFICULTY_GAMES.has(route)) {
@@ -424,6 +482,82 @@ export default function LibraryScreen() {
 
           {tab === 'rota' && (
             <View style={styles.tabPanel}>
+              {masteryList.length > 0 && (
+                <View
+                  style={[styles.masteryCard, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
+                  testID="skill-report-card"
+                >
+                  <View style={styles.masteryHead}>
+                    <View style={styles.shelfTitles}>
+                      <Copy accessibilityRole="header" style={[styles.sectionTitle, { color: p.cardInk }]}>
+                        Beceri Karnem
+                      </Copy>
+                      <Copy style={[styles.shelfSubtitle, { color: p.cardMuted }]}>
+                        Her kavramda 4 seviye bulunur. Doğru cevaplarla yükselir, zorlandığın alanları burada görürsün.
+                      </Copy>
+                    </View>
+                    {totalAttempts > 0 && (
+                      <View style={[styles.pointsPill, { backgroundColor: p.trackBg }]}>
+                        <Copy style={[styles.pointsPillText, { color: p.accentInk }]}>
+                          {totalCorrect} / {totalAttempts} doğru
+                        </Copy>
+                      </View>
+                    )}
+                  </View>
+
+                  <View style={styles.masteryList}>
+                    {masteryList.map((item) => {
+                      const attempts = item.correct_count + item.wrong_count;
+                      const meta = levelMeta(item.level);
+                      const status = attempts === 0
+                        ? 'Henüz denenmedi'
+                        : item.wrong_count > item.correct_count
+                          ? 'Pratik önerilir'
+                          : item.level >= 3
+                            ? 'Güçlü alan'
+                            : 'Gelişiyor';
+                      return (
+                        <View
+                          key={item.concept}
+                          style={[styles.masteryRow, { backgroundColor: p.leaderRowBg, borderColor: p.line }]}
+                        >
+                          <View style={styles.masteryRowTop}>
+                            <Copy style={[styles.masteryConcept, { color: p.cardInk }]}>
+                              {CONCEPT_LABELS[item.concept]}
+                            </Copy>
+                            <View style={styles.masteryBadges}>
+                              <View style={[styles.masteryStatusPill, { backgroundColor: p.trackBg }]}>
+                                <Copy style={[styles.masteryStatusText, { color: p.cardMuted }]}>{status}</Copy>
+                              </View>
+                              <View style={[styles.masteryLevelPill, { backgroundColor: p.accent }]}>
+                                <Copy style={[styles.masteryLevelText, { color: p.onAccent }]}>
+                                  {`${meta.badge} · ${meta.label}`}
+                                </Copy>
+                              </View>
+                            </View>
+                          </View>
+
+                          <View style={[styles.masteryBarTrack, { backgroundColor: p.trackBg }]}>
+                            <View
+                              style={[
+                                styles.masteryBarFill,
+                                { width: `${Math.round((item.level / 4) * 100)}%`, backgroundColor: p.accent },
+                              ]}
+                            />
+                          </View>
+
+                          {attempts > 0 && (
+                            <Copy style={[styles.masteryStats, { color: p.cardMuted }]}>
+                              {`${item.correct_count} doğru / ${attempts} deneme`}
+                            </Copy>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
               <LessonTrack palette={tilePalette} ink={p.groundInk} muted={p.groundMuted} accent={p.accent} />
             </View>
           )}
@@ -436,7 +570,7 @@ export default function LibraryScreen() {
                     Tüm Kodlama Demoları
                   </Copy>
                   <Copy style={[styles.shelfSubtitle, { color: p.groundMuted }]}>
-                    Dile veya zorluk seviyesine göre filtrele.
+                    Python, JavaScript ve C için başlangıç dil önizlemeleri (JS ve C oyunları Faz 2 yol haritasında).
                   </Copy>
                 </View>
                 <Copy style={[styles.sectionMeta, { color: p.accent }]}>{filteredGames.length} örnek</Copy>
@@ -636,6 +770,10 @@ export default function LibraryScreen() {
                       </View>
                     ))}
                   </View>
+
+                  <Copy style={[styles.offlineNotice, { color: p.cardMuted }]}>
+                    Çevrimdışı gizlilik modu: Demo sınıfı verileri cihazında yerel SQLite veritabanında tutulur; dış sunucuya kişisel veri gönderilmez.
+                  </Copy>
                 </View>
               )}
             </View>
@@ -983,4 +1121,68 @@ const styles = StyleSheet.create({
   diffOptionDesc: { fontSize: 13, lineHeight: 18 },
   diffPoints: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, flexShrink: 0 },
   diffPointsText: { fontFamily: fonts.black, fontSize: 13, fontVariant: ['tabular-nums'] },
+  masteryCard: {
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderBottomWidth: 5,
+    gap: 14,
+  },
+  masteryHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  masteryList: { gap: 10 },
+  masteryRow: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    padding: 12,
+    gap: 8,
+  },
+  masteryRowTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  masteryConcept: { fontFamily: fonts.extraBold, fontSize: 15 },
+  masteryBadges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  masteryStatusPill: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  masteryStatusText: { fontFamily: fonts.bold, fontSize: 11.5 },
+  masteryLevelPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  masteryLevelText: { fontFamily: fonts.black, fontSize: 11.5 },
+  masteryBarTrack: { height: 8, borderRadius: 999, overflow: 'hidden' },
+  masteryBarFill: { height: '100%', borderRadius: 999 },
+  masteryStats: { fontFamily: fonts.bold, fontSize: 12 },
+  offlineNotice: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 17 },
+  modelStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  modelCard: {
+    flexGrow: 1,
+    flexBasis: 260,
+    padding: 15,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+    gap: 8,
+    justifyContent: 'space-between',
+  },
+  modelHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  modelTitle: { fontFamily: fonts.extraBold, fontSize: 15, flexShrink: 1 },
+  modelBody: { fontSize: 13.5, lineHeight: 19 },
+  modelBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+  },
+  modelBtnText: { fontFamily: fonts.extraBold, fontSize: 13 },
 });

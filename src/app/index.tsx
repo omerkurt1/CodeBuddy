@@ -57,7 +57,7 @@ export default function WelcomeScreen() {
                 <Copy style={[styles.titleHighlight, wide && styles.titleWide]}>keşfet!</Copy>
               </Copy>
               <Copy style={styles.subtitle}>
-                7–13 yaş için oyunlarla kodlama. İlk satırını dene, sonucunu hemen gör ve kendi hızında öğren.
+                8-12 yaş için oyunlarla kodlama. İlk satırını dene, sonucunu hemen gör ve kendi hızında öğren.
               </Copy>
               <View style={styles.ctaWrap}>
                 <PrimaryButton

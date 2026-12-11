@@ -22,15 +22,19 @@ export default function HelpScreen() {
           </View>
           <Copy accessibilityRole="header" style={styles.title}>Merak ederek başla.</Copy>
           <Copy style={styles.text}>
-            Giriş ekranındaki Maceraya Başla düğmesiyle ister misafir olarak hemen oyunlara geçebilir, ister kendi hesabını oluşturabilirsin.
+            Giriş ekranındaki Maceraya Başla düğmesiyle ister misafir olarak hemen oyunlara geçebilir, ister kendi oyuncu hesabını oluşturabilirsin.
           </Copy>
-          <Copy accessibilityRole="header" style={styles.subtitle}>Oyun örnekleri nasıl çalışır?</Copy>
+          <Copy accessibilityRole="header" style={styles.subtitle}>Oyunlar ve Öğrenme Rotası nasıl çalışır?</Copy>
           <Copy style={styles.text}>
-            Oyun kütüphanesinde Python, JavaScript ve C dillerine göre ayrılmış başlangıç örnekleri var. Bir kartı açıp 1. seviye sorusunu hemen deneyebilirsin.
+            8-12 yaş için hazırlanan 17 etkileşimli Python oyunu, 7 adımlı Öğrenme Rotası ve 4 kademeli soru sistemi (Oku ve Tahmin Et, Boşluğu Doldur, Hatayı Bul, Kendin Yaz) seni bekliyor. Tüm Arşiv sekmesindeki JavaScript ve C örnekleri ise Faz 2 önizlemesidir.
           </Copy>
-          <Copy accessibilityRole="header" style={styles.subtitle}>İlerlemen cihazında kalır.</Copy>
+          <Copy accessibilityRole="header" style={styles.subtitle}>Beceri Karnem ve Türkçe Okunuş</Copy>
           <Copy style={styles.text}>
-            Misafirken tamamladığın demo oyunlar, daha sonra Üye Ol seçeneğini kullandığında hesabına aktarılır.
+            Kod kartlarındaki Türkçe Okunuş düğmesiyle her satırın Türkçe anlamını açabilir, Öğrenme Rotası sekmesindeki Beceri Karnem panelinden 5 temel kavramdaki seviyeni izleyebilirsin.
+          </Copy>
+          <Copy accessibilityRole="header" style={styles.subtitle}>Gizlilik ve çevrimdışı kayıt</Copy>
+          <Copy style={styles.text}>
+            İlerlemen, puanların ve demo sınıf kayıtların cihazında yerel SQLite veritabanında (PBKDF2 şifre korumasıyla) saklanır; dış sunuculara kişisel veri gönderilmez. Misafirken kazandığın ilerleme hesap oluşturduğunda aktarılır.
           </Copy>
         </View>
       </ScrollView>

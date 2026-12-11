@@ -617,6 +617,45 @@ function clampSkillLevel(raw: number): SkillLevel {
   return 4;
 }
 
+export const ALL_CODING_CONCEPTS: readonly CodingConcept[] = [
+  'donguler_kosullar',
+  'degiskenler',
+  'tur_donusumu',
+  'listeler',
+  'fonksiyonlar',
+];
+
+export async function readAllConceptMastery(database: SQLiteDatabase): Promise<ConceptMastery[]> {
+  const session = await readSession(database);
+  const ownerKey = ownerKeyFor(session.auth_mode, session.active_user_id);
+  const rows = await database.getAllAsync<{
+    concept: string;
+    level: number;
+    streak: number;
+    wrong_streak: number;
+    correct_count: number;
+    wrong_count: number;
+  }>(
+    'SELECT concept, level, streak, wrong_streak, correct_count, wrong_count FROM concept_mastery WHERE owner_key = ?',
+    ownerKey,
+  );
+  const byConcept = new Map(rows.map((r) => [r.concept, r]));
+  return ALL_CODING_CONCEPTS.map((concept) => {
+    const row = byConcept.get(concept);
+    if (!row) {
+      return { concept, level: 1, streak: 0, wrong_streak: 0, correct_count: 0, wrong_count: 0 };
+    }
+    return {
+      concept,
+      level: clampSkillLevel(row.level),
+      streak: row.streak,
+      wrong_streak: row.wrong_streak,
+      correct_count: row.correct_count,
+      wrong_count: row.wrong_count,
+    };
+  });
+}
+
 export async function readConceptMastery(
   database: SQLiteDatabase,
   concept: CodingConcept,

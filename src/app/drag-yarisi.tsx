@@ -206,6 +206,7 @@ export default function DragRace() {
                 mode="boost"
                 heading="Nitro Güçlendirme Kodu"
                 rewardText={`+${nitroGain} km/sa Nitro`}
+                liveContext={`Anlık hızın: ${Math.round(race.speed)} km/sa · Vites: ${race.gear} · Nitro: +${nitroGain}`}
                 compact={trackWidth < 500}
                 record={analysis.record}
                 onResolve={(passed) => {
@@ -224,7 +225,7 @@ export default function DragRace() {
                 <Copy style={s.eventText}>{race.elapsed.toFixed(2)} sn · En iyi {shownBest?.toFixed(2)} sn</Copy>
                 <View style={s.options}>
                   <Action style={s.option} onPress={() => restart(round)}><Copy style={s.primaryLabel}>Yeniden oyna</Copy></Action>
-                  <GameReviewLink answers={analysis.answers} />
+                  <GameReviewLink answers={analysis.answers} codeLog={hud.liveEntries} />
                   <Action style={s.option} onPress={() => restart((round + 1) % opponents.length)}><Copy style={s.primaryLabel}>Sonraki rakip</Copy></Action>
                 </View>
               </View>

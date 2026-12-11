@@ -6,8 +6,10 @@ import { StatusBar } from 'expo-status-bar';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
-import { LifeQuestion } from '../components/LifeQuestion';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
 import { arenaAnswer, arenaColors, arenaLesson, columns, newArena, queueTurn, rows, stepArena, tickMs, type Arena, type Burst, type Trail } from '../data/izArena';
 import { fonts } from '../theme';
@@ -36,6 +38,8 @@ export default function IzArena() {
 function ArenaMatch({ active, review, remember }: { active: boolean; review: React.ReactNode; remember: () => void }) {
   const viewport = useWindowDimensions();
   const [state, setState] = useState(newArena);
+  const hud = useGameCodeHud('donguler_kosullar');
+  const { pushCode, resetCode, advanceQuestion } = hud;
   const reduced = useReducedLessonMotion();
   const width = Math.min(1020, viewport.width - 20, Math.max(300, (viewport.height - 206) * 4 / 3));
   const height = width * .75;
@@ -58,11 +62,12 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
         : event.code === 'ArrowRight' || event.code === 'KeyD' ? 1 : 0;
       if (!turn) return;
       event.preventDefault();
+      pushCode(turn < 0 ? 'yon_degistir("sol")' : 'yon_degistir("sag")', 'İz bırakıyor');
       setState((current) => queueTurn(current, turn));
     }
     window.addEventListener('keydown', steer);
     return () => window.removeEventListener('keydown', steer);
-  }, [playing]);
+  }, [playing, pushCode]);
 
   return (
     <SafeAreaView style={s.page}>
@@ -85,17 +90,28 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
             </View>
           </View>
           <RememberLesson onPress={remember} ink={c.purple} />
-          {state.phase === 'question' && <LifeQuestion record={analysis.record} prompt="Motoru ancak iki koşul da doğruysa çalıştır." answer="and"
-            code={'if hucre_bos ___ onunde_yol_var:\n    motoru_baslat()'}
-            hints={['İki koşuldan biri bile yanlışsa motor çalışmamalı.',
-              'True and False sonucu False. True and True sonucu True.']}
-            feedback="Boş bir hücre ve açık bir yol birlikte gerekli."
-            resolve={(value) => setState((current) => arenaAnswer(current, value))} />}
           <View style={[s.deck, { height }]} testID="iz-deck">
             <Deck bikes={state.bikes} trails={state.trails} bursts={state.bursts} tick={state.tick}
               playing={playing} width={width} height={height} reduced={reduced} />
+            {playing && <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={width < 500} />}
+            {state.phase === 'question' && (
+              <InStageChallengeOverlay
+                question={hud.currentQuestion}
+                mode="rescue"
+                compact={width < 500}
+                record={analysis.record}
+                onResolve={(passed) => {
+                  advanceQuestion();
+                  if (passed) pushCode('if yol_acik and bos: motor_ac()', 'Geri döndün!');
+                  setState((current) => arenaAnswer(current, passed ? 'and' : undefined));
+                }}
+              />
+            )}
             {state.phase === 'ready' && <View style={s.center}>
-              <Action onPress={() => setState((current) => ({ ...current, phase: 'countdown' }))} style={s.primary}>
+              <Action onPress={() => {
+                resetCode('if motor_acik: iz_birak()', `${hud.meta.label} mod`);
+                setState((current) => ({ ...current, phase: 'countdown' }));
+              }} style={s.primary}>
                 <Feather name="play" size={17} color={c.page} /><Copy style={s.primaryText}>Maçı başlat</Copy>
               </Action>
             </View>}
@@ -108,7 +124,11 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
                 <Copy style={s.body}>{state.phase === 'won' ? 'Son ayakta kalan motor sensin.'
                   : state.wrongAnswer ? 'Geri dönmek için iki koşulu and ile bağla.' : `${3 - alive} rakip elendi.`}</Copy>
                 <GameReviewLink answers={analysis.answers} />
-                <Action onPress={() => { analysis.reset(); setState({ ...newArena(), phase: 'countdown' }); }} style={s.primary}>
+                <Action onPress={() => {
+                  analysis.reset();
+                  resetCode('if motor_acik: iz_birak()', 'Yeni maç');
+                  setState({ ...newArena(), phase: 'countdown' });
+                }} style={s.primary}>
                   <Feather name="rotate-ccw" size={17} color={c.page} /><Copy style={s.primaryText}>Yeniden oyna</Copy>
                 </Action>
               </View>
@@ -121,10 +141,16 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
             </View>)}
           </View>
           <View style={s.controls}>
-            <Action onPress={() => setState((current) => queueTurn(current, -1))} disabled={!playing} style={s.turn} accessibilityLabel="Sola dön">
+            <Action onPress={() => {
+              pushCode('yon_degistir("sol")', 'Sola kır');
+              setState((current) => queueTurn(current, -1));
+            }} disabled={!playing} style={s.turn} accessibilityLabel="Sola dön">
               <Feather name="corner-up-left" size={21} color={c.ink} /><Copy style={s.turnText}>Sola dön</Copy>
             </Action>
-            <Action onPress={() => setState((current) => queueTurn(current, 1))} disabled={!playing} style={s.turn} accessibilityLabel="Sağa dön">
+            <Action onPress={() => {
+              pushCode('yon_degistir("sag")', 'Sağa kır');
+              setState((current) => queueTurn(current, 1));
+            }} disabled={!playing} style={s.turn} accessibilityLabel="Sağa dön">
               <Copy style={s.turnText}>Sağa dön</Copy><Feather name="corner-up-right" size={21} color={c.ink} />
             </Action>
           </View>

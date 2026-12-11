@@ -1,14 +1,19 @@
 import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
+import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
-import { advanceDrag, answerDrag, distance, dragLesson, dragQuestion, newRace, nitroSeconds, opponents, rpm, shift, startRace, type Race } from '../data/dragRace';
+import { advanceDrag, answerDrag, distance, dragLesson, newRace, nitroGain, nitroSeconds, opponents, rpm, shift, startRace, type Race } from '../data/dragRace';
+import { playCue, startEngine, tuneEngine } from '../data/demoAudio';
 import { fonts } from '../theme';
 
 const art = {
@@ -20,7 +25,6 @@ const art = {
 };
 const c = { page: '#101723', panel: '#1A2535', ink: '#F4F0E7', muted: '#B5C2D2', amber: '#FFC76E', aqua: '#7EF6EC', line: '#435369' };
 const dials = Array.from({ length: 17 }, (_, index) => index);
-const operators: Record<string, string> = { '+': 'Toplama', '-': 'Çıkarma', '*': 'Çarpma' };
 
 export default function DragRace() {
   const learning = useArcadeLesson(dragLesson, 'Piste çık');
@@ -35,10 +39,43 @@ export default function DragRace() {
   const throttle = gas || keyGas;
   const active = !learning.paused && foreground && race.phase !== 'ready' && race.phase !== 'finish';
   const trackWidth = Math.min(1080, width - 20);
-  const trackHeight = Math.round(Math.max(228, Math.min(440, trackWidth * .44)));
-  const revs = rpm(race, throttle);
+  const trackHeight = Math.round(Math.max(318, Math.min(440, trackWidth * .44)));
+  const revs = rpm(race);
   const inBand = revs >= 5700 && revs <= 7300;
-  const prompt = dragQuestion(round);
+  const automatic = race.transmission === 'automatic';
+  const hud = useGameCodeHud('degiskenler');
+  const { pushCode, resetCode, advanceQuestion } = hud;
+  const [sound, setSound] = useState(true);
+  const low = useAudioPlayer(require('../../assets/demo-audio/loop_0.wav'));
+  const high = useAudioPlayer(require('../../assets/demo-audio/loop_5_0.wav'));
+  const click = useAudioPlayer(require('../../assets/demo-audio/shift.wav'));
+  const boost = useAudioPlayer(require('../../assets/demo-audio/nitro.wav'));
+  const lastGear = useRef(race.gear);
+  const mix = Math.round(Math.max(0, Math.min(1, (revs - 2200) / 5000)) * 12) / 12;
+  const enginesOn = sound && active && (race.phase === 'race' || race.phase === 'countdown');
+
+  function startEngines() {
+    startEngine(low);
+    startEngine(high);
+  }
+
+  useEffect(() => {
+    if (!enginesOn) { low.pause(); high.pause(); return; }
+    startEngine(low);
+    startEngine(high);
+  }, [enginesOn, high, low]);
+
+  useEffect(() => {
+    tuneEngine(low, (1 - mix) * .31, .9 + mix * .34);
+    tuneEngine(high, mix * .28, .83 + mix * .25);
+  }, [high, low, mix]);
+
+  useEffect(() => {
+    if (race.phase === 'race' && race.gear !== lastGear.current && sound && active) {
+      playCue(click, .55);
+    }
+    lastGear.current = race.gear;
+  }, [active, click, race.gear, race.phase, sound]);
   const analysis = useGameReview(active && race.phase === 'question');
 
   useEffect(() => {
@@ -64,9 +101,11 @@ export default function DragRace() {
     const down = (event: KeyboardEvent) => {
       if (race.phase !== 'race' && race.phase !== 'countdown') return;
       if (isGas(event)) { event.preventDefault(); setKeyGas(true); }
-      else if (!event.repeat && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
+      else if (!automatic && !event.repeat && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
         event.preventDefault();
-        setRace((previous) => shift(previous, event.code === 'ArrowRight' ? 1 : -1, throttle));
+        const dir = event.code === 'ArrowRight' ? 1 : -1;
+        pushCode(`vites = vites ${dir > 0 ? '+ 1' : '- 1'}`, `Devir: ${revs}`);
+        setRace((previous) => shift(previous, dir, throttle));
       }
     };
     const up = (event: KeyboardEvent) => { if (isGas(event)) setKeyGas(false); };
@@ -79,7 +118,7 @@ export default function DragRace() {
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', cancel);
     };
-  }, [race.phase, throttle, learning.paused, foreground]);
+  }, [automatic, race.phase, throttle, learning.paused, foreground, pushCode, revs]);
 
   function remember() {
     setGas(false);
@@ -87,21 +126,14 @@ export default function DragRace() {
     learning.remember();
   }
 
-  function pick(choice: string) {
-    const next = answerDrag(race, round, choice);
-    if (next === race) return;
-    analysis.record({ label: 'Nitroyu aç', correct: next.nitro > 0, caption: 'Yeni hız, eski hız ile nitro değerinin toplamıdır.',
-      attempt: prompt.prefix + choice + prompt.suffix, code: 'hiz = hiz + nitro' });
-    setRace(next);
-  }
-
   function restart(next: number) {
     analysis.reset();
+    resetCode('hiz = 0', `${opponents[next].name} karşısında!`);
     if (race.phase === 'finish') setBest((previous) => Math.min(previous ?? Infinity, race.elapsed));
     setGas(false);
     setKeyGas(false);
     setRound(next);
-    setRace(newRace());
+    setRace(newRace(race.transmission));
   }
 
   if (learning.intro) return learning.intro;
@@ -118,13 +150,30 @@ export default function DragRace() {
             </Action>
             <View style={s.titleWrap}>
               <Copy accessibilityRole="header" style={s.title}>Drag Yarışı</Copy>
-              <Copy style={s.subtitle}>{opponents[round].name} · 402 m</Copy>
+              <Copy style={s.subtitle}>{opponents[round].name} · {hud.meta.label}</Copy>
             </View>
+            <Action accessibilityLabel={sound ? 'Sesi kapat' : 'Sesi aç'} onPress={() => {
+              if (!sound && active && (race.phase === 'countdown' || race.phase === 'race')) startEngines();
+              if (sound) boost.pause();
+              setSound(!sound);
+            }} style={s.headerIcon}><Feather name={sound ? 'volume-2' : 'volume-x'} size={19} color={c.ink} /></Action>
             <Action accessibilityLabel="Yarışı sıfırla" onPress={() => restart(round)} style={s.headerIcon}>
               <Feather name="rotate-ccw" size={19} color={c.ink} />
             </Action>
           </View>
           <RememberLesson onPress={remember} ink={c.aqua} />
+          {race.phase === 'ready' && <View style={s.garage}>
+            <Action accessibilityLabel="Manuel spor otomobil" accessibilityState={{ selected: !automatic }}
+              onPress={() => setRace(newRace('manual'))} style={[s.carChoice, !automatic && s.carSelected]}>
+              <Image source={art.actor} style={s.garageCar} contentFit="contain" />
+              <Copy style={s.carLabel}>Spor · Manuel</Copy>
+            </Action>
+            <Action accessibilityLabel="Otomatik hatchback" accessibilityState={{ selected: automatic }}
+              onPress={() => setRace(newRace('automatic'))} style={[s.carChoice, automatic && s.carSelected]}>
+              <Image source={art.rival} style={s.garageCar} contentFit="contain" />
+              <Copy style={s.carLabel}>Hatchback · Otomatik</Copy>
+            </Action>
+          </View>}
           <View style={[s.scene, { height: trackHeight }]} testID="drag-track">
             <Track race={race} width={trackWidth} height={trackHeight} reduced={reduced} />
             <View pointerEvents="none" style={s.raceHud}>
@@ -139,32 +188,36 @@ export default function DragRace() {
               <Copy accessibilityLiveRegion="polite" testID="drag-question-warning" style={s.warningText}>Nitro sorusu {Math.ceil(race.warning)}</Copy>
             </View>}
             {race.phase === 'ready' && <View style={s.center}>
-              <Action style={s.primary} onPress={() => setRace(startRace)}>
+              <Action style={s.primary} onPress={() => {
+                if (sound) startEngines();
+                resetCode(`vites = ${race.gear}`, 'Yarış başlıyor!');
+                setRace(startRace);
+              }}>
                 <Feather name="flag" color={c.page} size={18} /><Copy style={s.primaryLabel}>Yarışa başla</Copy>
               </Action>
             </View>}
             {race.phase === 'countdown' && <View pointerEvents="none" style={s.center}>
               <Copy style={s.countdown}>{Math.ceil(race.phaseTime)}</Copy>
             </View>}
-            {race.phase === 'question' && <View style={s.overlay}>
-              <View accessibilityViewIsModal style={s.event}>
-                <View style={s.eventHead}>
-                  <Copy accessibilityRole="header" style={s.eventTitle}>Nitroyu aç!</Copy>
-                  <Copy style={s.seconds}>{Math.ceil(race.questionTime)} sn</Copy>
-                </View>
-                <Copy style={s.eventText}>Hızına 15 km/sa ekleyen satırı tamamla.</Copy>
-                <Copy style={s.code}>{prompt.prefix}<Copy style={s.blank}>___</Copy>{prompt.suffix}</Copy>
-                <View style={s.options}>
-                  {prompt.choices.map((choice) => <Action key={choice} style={s.option} accessibilityLabel={operators[choice] ?? choice}
-                    onPress={() => pick(choice)}>
-                    <Copy style={s.primaryLabel}>{choice}</Copy>
-                  </Action>)}
-                </View>
-                <Action onPress={() => setRace((previous) => answerDrag(previous, round, undefined, true))}>
-                  <Copy style={s.eventText}>Pas geç</Copy>
-                </Action>
-              </View>
-            </View>}
+            {race.phase === 'race' && <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={trackWidth < 500} />}
+            {race.phase === 'question' && (
+              <InStageChallengeOverlay
+                question={hud.currentQuestion}
+                mode="boost"
+                heading="Nitro Güçlendirme Kodu"
+                rewardText={`+${nitroGain} km/sa Nitro`}
+                compact={trackWidth < 500}
+                record={analysis.record}
+                onResolve={(passed) => {
+                  advanceQuestion();
+                  if (passed) {
+                    if (sound) playCue(boost, .52);
+                    pushCode(`hiz = hiz + ${nitroGain}`, 'Nitro açıldı!');
+                  }
+                  setRace((previous) => answerDrag(previous, round, passed ? 'hiz = hiz + nitro' : undefined, !passed));
+                }}
+              />
+            )}
             {race.phase === 'finish' && <View style={s.overlay}>
               <View style={s.event}>
                 <Copy accessibilityRole="header" style={s.eventTitle}>{race.won ? 'Yarışı kazandın!' : 'Yarış bitti'}</Copy>
@@ -202,20 +255,31 @@ export default function DragRace() {
               <Copy style={s.rev} testID="drag-rpm">{revs} dev/dk</Copy>
             </View>
             <View style={s.gearColumn}>
+              {automatic ? <Copy style={s.automatic}>OTOMATİK</Copy> : <>
               <Action accessibilityLabel="Vites yükselt" disabled={race.phase !== 'race' || race.gear === 5}
-                style={[s.gearButton, inBand && s.shiftReady]} onPress={() => setRace((previous) => shift(previous, 1, throttle))}>
-                <Feather name="plus" size={19} color={c.ink} />
+                style={[s.gearButton, inBand && s.shiftReady]} onPress={() => {
+                  pushCode(`vites = ${Math.min(5, race.gear + 1)}`, `${Math.round(race.speed)} km/sa`);
+                  setRace((previous) => shift(previous, 1, throttle));
+                }}>
+                <Feather name="chevron-up" size={24} color={c.ink} />
               </Action>
-              <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>
+              <View style={s.shifterSlot} pointerEvents="none">
+                <View style={s.shifterStem} />
+                <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>
+              </View>
               <Action accessibilityLabel="Vites düşür" disabled={race.phase !== 'race' || race.gear === 1}
-                style={s.gearButton} onPress={() => setRace((previous) => shift(previous, -1, throttle))}>
-                <Feather name="minus" size={19} color={c.ink} />
-              </Action>
+                style={s.gearButton} onPress={() => {
+                  pushCode(`vites = ${Math.max(1, race.gear - 1)}`, `${Math.round(race.speed)} km/sa`);
+                  setRace((previous) => shift(previous, -1, throttle));
+                }}>
+                <Feather name="chevron-down" size={24} color={c.ink} />
+              </Action></>}
+              {automatic && <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>}
             </View>
           </View>
           <Copy accessibilityLiveRegion="polite" style={[s.hint, race.nitro > 0 && s.nitroText]}>
-            {race.messageTime > 0 ? race.message : race.phase === 'race' && inBand && race.gear < 5 ? 'Şimdi vites yükselt.'
-              : Platform.OS === 'web' ? 'Gazı basılı tut. ↑ gaz, ← ve → vites.' : 'Gaza basılı tut. Devir yeşile gelince vites yükselt.'}
+            {race.messageTime > 0 ? race.message : race.phase === 'race' && !automatic && inBand && race.gear < 5 ? 'Şimdi vites yükselt.'
+              : automatic ? 'Gaza basılı tut. Vitesi araç değiştirir.' : Platform.OS === 'web' ? 'Gazı basılı tut. ↑ gaz, ← ve → vites.' : 'Gaza basılı tut. Devir yeşile gelince vites yükselt.'}
           </Copy>
         </View>
       </ScrollView>
@@ -238,7 +302,7 @@ function Track({ race, width, height, reduced }: { race: Race; width: number; he
     {race.x > 0 && (race.x < 12 || race.x > distance - 21) && <View style={[s.finishStripe, {
       left: race.x < 12 ? width * .54 - race.x * width * .014 : width * .54 + (distance - race.x) * width * .014,
     }]} />}
-    <Image source={art.rival} accessible={false} contentFit="contain"
+    <Image source={race.transmission === 'automatic' ? art.actor : art.rival} accessible={false} contentFit="contain"
       style={{ position: 'absolute', width: carWidth * .89, height: carWidth * .36, left: rivalX, bottom: height * .405 }} />
     {race.speed > 18 && !reduced && <Image source={art.smoke} accessible={false} contentFit="contain" tintColor="#9CB3C8"
       style={{ position: 'absolute', width: carWidth * .34, height: carWidth * .15, left: carX - carWidth * .24, bottom: height * .25,
@@ -246,7 +310,7 @@ function Track({ race, width, height, reduced }: { race: Race; width: number; he
     {nitro && <Image testID="nitro-flame" source={art.nitro} accessible={false} contentFit="contain" tintColor="#58F6FF"
       style={{ position: 'absolute', width: carWidth * .65, height: carWidth * .2, left: carX - carWidth * .59, bottom: height * .252,
         opacity: flicker * Math.min(1, .5 + race.nitro / nitroSeconds), transform: [{ scaleX: flicker }] }} />}
-    <Image source={art.actor} accessible={false} contentFit="contain"
+    <Image source={race.transmission === 'automatic' ? art.rival : art.actor} accessible={false} contentFit="contain"
       style={{ position: 'absolute', width: carWidth, height: carWidth * .382, left: carX, bottom: height * .244 }} />
     {nitro && <View style={s.nitroWash} />}
   </View>;
@@ -286,13 +350,21 @@ const s = StyleSheet.create({
   seconds: { color: c.amber, fontFamily: fonts.black, fontVariant: ['tabular-nums'] },
   eventText: { color: c.ink, fontSize: 15 },
   code: { color: c.ink, backgroundColor: c.page, borderRadius: 7, padding: 8, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
-  blank: { color: c.aqua },
+  garage: { flexDirection: 'row', gap: 6 },
+  carChoice: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 5, borderRadius: 9, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 5 },
+  carSelected: { borderColor: c.amber, backgroundColor: '#443421' },
+  garageCar: { width: 56, height: 24 },
+  carLabel: { color: c.ink, fontFamily: fonts.black, fontSize: 13 },
+  codeOptions: { gap: 4 },
+  codeOption: { minHeight: 38, paddingHorizontal: 9, justifyContent: 'center', borderWidth: 1, borderRadius: 8, borderColor: '#AC814B', backgroundColor: '#FFCB79' },
+  optionCode: { color: c.page, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
+  automatic: { color: c.amber, fontFamily: fonts.black, fontSize: 10, textAlign: 'center' },
   options: { flexDirection: 'row', gap: 6 },
   option: { flex: 1, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: c.amber },
   cockpit: { backgroundColor: c.panel, borderRadius: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 9, gap: 5 },
   pedalColumn: { flex: 1, alignItems: 'center' },
-  pedal: { height: 110, width: '86%', maxWidth: 133, borderRadius: 13, borderWidth: 2, borderColor: c.line, backgroundColor: '#263852', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  pedalDown: { backgroundColor: '#1A655C', borderColor: c.aqua },
+  pedal: { height: 110, width: '86%', maxWidth: 133, borderRadius: 13, borderWidth: 2, borderBottomWidth: 7, borderColor: '#68788D', backgroundColor: '#344862', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  pedalDown: { backgroundColor: '#1A655C', borderColor: c.aqua, borderBottomWidth: 2, transform: [{ translateY: 3 }] },
   grips: { gap: 4, width: '56%' },
   grip: { height: 3, backgroundColor: c.muted, borderRadius: 2 },
   controlText: { color: c.ink, fontFamily: fonts.black, fontSize: 17 },
@@ -309,8 +381,10 @@ const s = StyleSheet.create({
   unit: { color: c.muted, fontSize: 12 },
   rev: { color: c.muted, fontFamily: fonts.extraBold, fontVariant: ['tabular-nums'], fontSize: 12, marginTop: 3 },
   gearColumn: { flex: 1, alignItems: 'center', gap: 3 },
-  gearButton: { width: '75%', maxWidth: 91, minHeight: 43, backgroundColor: '#33445B', borderRadius: 9, borderWidth: 1, borderColor: c.line, alignItems: 'center' },
+  gearButton: { width: '75%', maxWidth: 91, minHeight: 43, backgroundColor: '#3E5068', borderRadius: 13, borderWidth: 1, borderBottomWidth: 4, borderColor: '#73849B', alignItems: 'center' },
   shiftReady: { backgroundColor: '#1A655C', borderColor: c.aqua },
+  shifterSlot: { minHeight: 25, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6, borderRadius: 6, backgroundColor: '#111C2C' },
+  shifterStem: { height: 13, width: 4, backgroundColor: '#B5C2D2', borderRadius: 2 },
   gear: { color: c.ink, fontFamily: fonts.black, fontSize: 15 },
   hint: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 14, textAlign: 'center' },
   nitroText: { color: c.aqua },

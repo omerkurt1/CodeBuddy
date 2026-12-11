@@ -3,10 +3,13 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ArcadeButton, ArcadeScreen, CodeBreak, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
+import { ArcadeButton, ArcadeScreen, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { useGameLesson } from '../components/LessonIntro';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Copy } from '../components/ui';
-import { arrangeLoot, hookHit, treasureQuestions, type Loot, type Point } from '../data/arcade';
+import { arrangeLoot, hookHit, type Loot, type Point } from '../data/arcade';
 import { TREASURE_GAME_ID } from '../data/storage';
 
 const accent = '#ffd16c';
@@ -42,6 +45,8 @@ export default function TreasureGame() {
   const [questionIndex, setQuestionIndex] = useState(0);
   const [message, setMessage] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
+  const hud = useGameCodeHud('degiskenler');
+  const { pushCode, resetCode, advanceQuestion } = hud;
   const aspect = layout.width / layout.height;
   const limit = baseTries + Number(bonus);
   const done = live && (attempts >= limit || items.length === 0) && !question;
@@ -73,8 +78,15 @@ export default function TreasureGame() {
         const item = current.item;
         setItems((value) => value.filter(({ id }) => id !== item.id));
         setScore((value) => value + item.value);
+        pushCode(
+          hud.difficulty === 'kolay' ? `puan = ${score + item.value}` : `ganimet = "${item.kind}"; puan = puan + ${item.value}`,
+          `+${item.value} ganimet`,
+        );
         setMessage((item.kind === 'chest' ? 'Sandık' : item.kind === 'gold' ? 'Altın' : 'Taş') + ' çıktı. +' + item.value + ' puan!');
-      } else setMessage('Kanca boş döndü. Bir sonraki atışı dene.');
+      } else {
+        pushCode(`if not yakalandi: kanca = ${Math.max(0, limit - attempts - 1)}`, 'Kanca boş döndü');
+        setMessage('Kanca boş döndü. Bir sonraki atışı dene.');
+      }
       setCast(undefined);
       setEnd(undefined);
       setCarrying(undefined);
@@ -83,7 +95,7 @@ export default function TreasureGame() {
     }
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [cast, attempts, answered]);
+  }, [cast, attempts, answered, score, limit, pushCode, hud.difficulty]);
 
   useEffect(() => {
     if (!done || completed || (isLesson ? !bonus : score < targetScore)) return;
@@ -96,11 +108,13 @@ export default function TreasureGame() {
     const max = Math.min(.73 / Math.cos(angle), .49 * aspect / Math.max(Math.abs(sin), .001));
     const far = atDistance(angle, max, aspect);
     const item = hookHit(items, origin, far, aspect);
+    pushCode('kanca_at()', 'Altın ve sandık aranıyor');
     setCast({ end: item ?? far, item, start: Date.now(), duration: item ? .34 + item.size * 6 : .29 });
   }
 
   function reset() {
     analysis.reset();
+    resetCode('puan = 0', 'Kazı başladı');
     setItems(arrangeLoot());
     setAttempts(0);
     setScore(0);
@@ -119,7 +133,7 @@ export default function TreasureGame() {
 
   if (lesson.intro) return lesson.intro;
   return <ArcadeScreen title="Hazine Avcısı"
-    instruction="Kanca sallanırken doğru anı yakala. Altınları ve sandıkları yüzeye çek." accent={accent}>
+    instruction={`${hud.meta.label} · Kanca sallanırken doğru anı yakala.`} accent={accent}>
     <View style={s.bar}>
       {scoreLine('Ganimet', score + ' / ' + targetScore, accent)}
       {scoreLine('Kalan kanca', Math.max(0, limit - attempts), '#ecf7ee')}
@@ -141,6 +155,27 @@ export default function TreasureGame() {
         </View>
         <View style={styles.winch}><Feather name="settings" color="#ffdb96" size={17} /></View>
       </View>
+      {!question && !done && <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} />}
+      {question && (
+        <InStageChallengeOverlay
+          question={hud.currentQuestion}
+          mode="boost"
+          heading="Ekstra Kanca Kodu"
+          rewardText="+1 Kanca Hakkı"
+          compact={layout.width < 460}
+          record={analysis.record}
+          onResolve={(correct) => {
+            advanceQuestion();
+            setQuestion(false);
+            setAnswered(true);
+            setBonus(correct);
+            if (correct) {
+              setMessage('Bir kanca hakkı daha kazandın!');
+              pushCode('hak = hak + 1', '+1 ekstra kanca!');
+            }
+          }}
+        />
+      )}
     </View>
     <Copy accessibilityLiveRegion="polite" style={s.text}>
       {done ? score >= targetScore ? 'Hazineyi buldun! ' + score + ' puan topladın.' : 'Tur bitti. ' + score + ' puan topladın.'
@@ -148,13 +183,7 @@ export default function TreasureGame() {
     </Copy>
     {saveFailed && <Copy accessibilityRole="alert" style={s.text}>İlerleme kaydedilemedi. Bir tur daha oynayarak tekrar deneyebilirsin.</Copy>}
     {done && <GameReviewLink answers={analysis.answers} />}
-    {question ? <CodeBreak record={analysis.record} key={questionIndex} question={treasureQuestions[questionIndex % treasureQuestions.length]} accent={accent}
-      finish={(correct) => {
-        setQuestion(false);
-        setAnswered(true);
-        setBonus(correct);
-        if (correct) setMessage('Bir kanca hakkı daha kazandın!');
-      }} /> : <View style={s.row}>
+    {!question && <View style={s.row}>
       <ArcadeButton label={done ? 'Yeni kazı' : live ? 'Kancayı fırlat' : 'Kazıya başla'}
         accent={accent} onPress={live && !done ? launch : reset} disabled={!!cast} />
     </View>}

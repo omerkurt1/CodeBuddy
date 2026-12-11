@@ -1,14 +1,19 @@
 import Feather from '@expo/vector-icons/Feather';
+import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
-import { GameReview } from '../components/GameReview';
-import { advanceFight, answerFight, arenaWidth, canDash, chapters, dashCapacity, enterChapter, fightLesson, fightQuestion, fighterClips, maxHealth, newFight, nextFightWave, specialReward, startWave, waveCount, type FightAnswer, type FightReward, type Move } from '../data/stickFight';
+import { GameReview, useGameReview } from '../components/GameReview';
+import { advanceFight, answerFight, arenaWidth, botProfiles, canDash, chapters, dashCapacity, enterChapter, fightLesson, fightQuestion, fighterClips, maxHealth, newFight, nextFightWave, specialReward, startWave, waveCount, type FightAnswer, type FightReward, type Move } from '../data/stickFight';
+import { playCue } from '../data/demoAudio';
 import { fonts } from '../theme';
 
 const art = {
@@ -30,9 +35,9 @@ const art = {
 const c = { night: '#101B29', panel: '#1B2B3A', text: '#F0FAF8', dim: '#B5CDCB', line: '#435D6A', mint: '#ABE6CD', gold: '#FFD779', red: '#FF9D8A', sky: '#31546B' };
 const armedFrames = { idle: 18, run: 26, dash: 34, hit: 40, fall: 44 } as const;
 const arenaArt = [
-  { sky: '#31546B', floor: '#172937', line: '#8FD7B8', light: '#F5DA9E', bot: art.bot },
-  { sky: '#457F87', floor: '#1D403C', line: '#BFDF89', light: '#FFF1C1', bot: art.yardBot },
-  { sky: '#9D6059', floor: '#392D40', line: '#EDBA86', light: '#FFE1A5', bot: art.ruinsBot },
+  { sky: '#31546B', floor: '#172937', line: '#8FD7B8', light: '#F5DA9E' },
+  { sky: '#457F87', floor: '#1D403C', line: '#BFDF89', light: '#FFF1C1' },
+  { sky: '#9D6059', floor: '#392D40', line: '#EDBA86', light: '#FFE1A5' },
 ];
 const dashButton = { move: 'dash', icon: 'wind', label: 'Sıyrıl', keys: ['L', 'C'] } as const;
 const hitButtons = [
@@ -52,6 +57,18 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
   const { width, height } = useWindowDimensions();
   const reduced = useReducedLessonMotion();
   const [game, setGame] = useState(newFight);
+  const hud = useGameCodeHud('donguler_kosullar');
+  const { pushCode, resetCode, advanceQuestion } = hud;
+  const fightReview = useGameReview(active && game.phase === 'question');
+  const hitSound = useAudioPlayer(require('../../assets/demo-audio/hit.wav'));
+  const armorSound = useAudioPlayer(require('../../assets/demo-audio/armor.wav'));
+  const burst = game.burst;
+  useEffect(() => {
+    if (!active || !burst) return;
+    const effect = burst.blocked ? armorSound : hitSound;
+    playCue(effect, burst.blocked ? .39 : .31);
+  }, [active, armorSound, burst, hitSound]);
+
   const held = useRef(new Set<'ArrowLeft' | 'ArrowRight'>());
   const touch = useRef<-1 | 0 | 1>(0);
   const tap = useRef<-1 | 0 | 1>(0);
@@ -104,7 +121,11 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
       const attack = hitButtons.find((button) => button.keys.some((key) => 'Key' + key === event.code));
       if (attack || event.code === 'KeyJ') {
         event.preventDefault();
-        if (!event.repeat) buffered.current = { action: attack?.move ?? 'slash', until: performance.now() + 150 };
+        if (!event.repeat) {
+          const mv = attack?.move ?? 'slash';
+          buffered.current = { action: mv, until: performance.now() + 150 };
+          pushCode(`${mv}()`, `Dalga ${game.wave}`);
+        }
       }
     }
     function up(event: KeyboardEvent) {
@@ -120,15 +141,19 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
       window.removeEventListener('blur', clear);
       clear();
     };
-  }, [playing]);
+  }, [playing, pushCode, game.wave]);
 
   function begin() {
+    fightReview.reset();
+    resetCode('dalga = 1', `${hud.meta.label} arena`);
     setGame(startWave(newFight(Math.floor(Math.random() * 30))));
   }
   function changeChapter() {
+    pushCode(`bolum = ${game.chapter + 2}`, 'Yeni bölüm!');
     setGame(enterChapter);
   }
   function proceed(reward: FightReward) {
+    pushCode(`odul = "${reward}"`, 'Sonraki dalga');
     setGame((state) => nextFightWave(state, reward));
   }
 
@@ -160,7 +185,7 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
           <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.iconButton} focusColor={c.mint}>
             <Feather name="arrow-left" color={c.text} size={21} />
           </Action>
-          <Copy accessibilityRole="header" style={s.heading}>Çizgi Arenası</Copy>
+          <Copy accessibilityRole="header" style={s.heading}>{`Çizgi Arenası · ${hud.meta.label}`}</Copy>
           <Action accessibilityLabel="Konuyu hatırla" onPress={remember} style={s.iconButton} focusColor={c.mint}>
             <Feather name="book-open" color={c.mint} size={20} />
           </Action>
@@ -194,15 +219,21 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
                   firstFrame={armedFrame} variation={strike?.variation} x={x(game.x)} y={floor} size={spriteSize} facing={game.facing}
                   clip={playerClip} time={playerElapsed} reduced={reduced} />
                 {game.bots.map((bot) => {
-                  const clip = bot.health === 0 ? 'fall' : bot.hurt > 0 ? 'hit' : bot.windup > 0 ? 'punch' : bot.wait > 0 ? 'idle' : 'run';
+                  const armed = bot.kind === 'swordsman';
+                  const profile = botProfiles[bot.kind];
+                  const attackClip = armed ? 'slash' : bot.kind === 'brawler' && bot.combo === 1 ? 'kick' : 'punch';
+                  const clip = bot.health === 0 ? 'fall' : bot.hurt > 0 ? 'hit' : bot.windup > 0 ? attackClip : bot.wait > 0 ? 'idle' : 'run';
+                  const travel = bot.recoil ? Math.min(1, (game.clock - bot.recoil.at) / .4) : 1;
+                  const rise = reduced ? 0 : 4 * travel * (1 - travel) * spriteSize * (bot.recoil?.lift ?? 0);
+                  const attack = bot.windup > 0;
                   const time = clip === 'fall' ? game.clock - bot.fallen : clip === 'hit' ? (bot.recoil?.lift ? .39 : .29) - bot.hurt :
-                    clip === 'punch' ? (game.wave === 1 ? .53 : .42) - bot.windup : game.clock + bot.id * .17;
-                  const lift = bot.recoil ? Math.min(1, (game.clock - bot.recoil.at) / .40) : 1;
-                  const rise = reduced ? 0 : 4 * lift * (1 - lift) * spriteSize * (bot.recoil?.lift ?? 0);
-                  return <Actor key={bot.id} source={scene.bot} rows={6} x={x(bot.x)} y={floor - rise} size={spriteSize} facing={bot.side}
-                    clip={clip} time={time} reduced={reduced} warning={bot.windup > 0} />;
+                    attack ? Math.max(0, (bot.combo === 1 && profile.strikes === 2 ? .33 : profile.windup) - bot.windup) : game.clock + bot.id * .17;
+                  const source = armed ? art.ruinsBot : bot.kind === 'guard' ? art.yardBot : art.bot;
+                  return <Actor key={bot.id} source={source} rows={armed ? 7 : 6} x={x(bot.x)} y={floor - rise} size={spriteSize} facing={bot.side}
+                    firstFrame={armed && clip !== 'slash' && clip !== 'kick' && clip !== 'punch' ? armedFrames[clip] : undefined}
+                    variation={armed && bot.combo === 1 ? 1 : 0} clip={clip} time={time} reduced={reduced} warning={attack} />;
                 })}
-                {game.burst && burstAge < .21 && <Image source={art.spark} tintColor={game.burst.gold ? c.gold : c.mint} style={{
+                {game.burst && burstAge < .21 && <Image source={art.spark} tintColor={game.burst.gold ? c.gold : game.burst.blocked ? "#B4D7FA" : c.mint} style={{
                   position: 'absolute', width: 58, height: 58, left: x(game.burst.x) - 29, top: floor - spriteSize * .18 - 29,
                   opacity: 1 - burstAge * 3, transform: [{ scale: reduced ? 1 : .62 + burstAge * 3 }],
                 }} />}
@@ -239,10 +270,24 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
                   onPress={game.phase === 'chapter' ? changeChapter : begin} primary />
               </View>
             </View>}
-            {between && question && <View style={s.intermission}>
-              {game.phase === 'question' && <FightQuestionPanel active={active} question={question}
-                answer={(choice, elapsedMs) => setGame((state) => answerFight(state, choice, elapsedMs))} />}
-              {game.phase === 'reward' && <>
+            {playing && <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={stageWidth < 500} />}
+            {between && question && game.phase === 'question' && (
+              <InStageChallengeOverlay
+                question={hud.currentQuestion}
+                mode="boost"
+                heading="Arena Ödül Kodu"
+                rewardText={swordPrize ? 'Kılıç veya +1 Can' : 'Güç veya +1 Can'}
+                compact={stageWidth < 500}
+                record={fightReview.record}
+                onResolve={(passed) => {
+                  advanceQuestion();
+                  if (passed) pushCode('if kod_dogru: odul_ac()', 'Ödül seç!');
+                  setGame((state) => answerFight(state, passed ? question.answer : '__wrong__', 1000));
+                }}
+              />
+            )}
+            {between && question && game.phase === 'reward' && <View style={s.intermission}>
+              <>
                 <Copy accessibilityRole="header" style={s.dialogTitle}>Doğru! Ödülünü seç</Copy>
                 <View style={s.options}>
                   <FightButton label="Can" note={game.health === maxHealth ? 'Canın dolu' : '+1 can'} icon="heart"
@@ -250,7 +295,7 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
                   {swordPrize ? <FightButton label="Kılıç" note="Kuşan · 3 savuruş" icon="shield" onPress={() => proceed('sword')} primary />
                     : <FightButton label="Güç" note="İlk isabet botu devirir" icon="zap" onPress={() => proceed('power')} primary />}
                 </View>
-              </>}
+              </>
             </View>}
           </View>
           {!between && <>
@@ -280,7 +325,10 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
                 {(game.sword > 0 || strike?.kind === 'slash' ? swordButtons : hitButtons).map((button) => <Action key={button.move} focusColor={c.mint} accessibilityLabel={button.label}
                   disabled={!playing || (button.move === 'dash' && !canDash(game)) || (button.move === 'slash' && !game.sword)}
                   style={[s.attack, (button.move === 'kick' || button.move === 'slash') && s.kick]}
-                  onPress={() => { buffered.current = { action: button.move, until: performance.now() + 150 }; }}>
+                  onPress={() => {
+                    buffered.current = { action: button.move, until: performance.now() + 150 };
+                    pushCode(`${button.move}()`, `Dalga ${game.wave}`);
+                  }}>
                   <Feather name={button.icon} size={17} color={button.move === 'dash' || button.move === 'punch' ? c.mint : c.gold} />
                   <Copy style={s.controlText}>{button.move === 'slash' ? 'Savur' : button.label}</Copy>
                   {stageWidth >= 570 && Platform.OS === 'web' && <Copy style={s.key}>{button.keys.join(' / ')}</Copy>}
@@ -292,39 +340,6 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
       </View>
     </ScrollView>
   </SafeAreaView>;
-}
-
-function FightQuestionPanel({ active, question, answer }: {
-  active: boolean; question: ReturnType<typeof fightQuestion>; answer: (choice: string, elapsedMs: number) => void;
-}) {
-  const [hint, setHint] = useState(false);
-  const clock = useRef<{ elapsed: number; startedAt: number | null }>({ elapsed: 0, startedAt: null });
-  useLayoutEffect(() => {
-    if (!active) return;
-    const timer = clock.current;
-    const start = performance.now();
-    timer.startedAt = start;
-    return () => {
-      timer.elapsed += performance.now() - start;
-      timer.startedAt = null;
-    };
-  }, [active]);
-
-  return <>
-    <Copy accessibilityRole="header" style={s.dialogTitle}>Dalga bitti!</Copy>
-    <Copy style={s.body}>{question.text}</Copy>
-    <Copy style={s.code}>{`print(${question.value} ___ ${question.threshold})`}</Copy>
-    <View style={s.options}>{question.choices.map((choice) =>
-      <FightButton key={choice} label={choice} disabled={!active} onPress={() => {
-        const { elapsed, startedAt } = clock.current;
-        if (startedAt !== null) answer(choice, elapsed + performance.now() - startedAt);
-      }} code />)}</View>
-    <Action onPress={() => setHint((value) => !value)} accessibilityLabel={hint ? 'İpucunu gizle' : 'İpucu'}
-      accessibilityState={{ expanded: hint }} style={s.hint} focusColor={c.mint}>
-      <Feather name="help-circle" size={16} color={c.mint} /><Copy style={s.mint}>{hint ? 'İpucunu gizle' : 'İpucu'}</Copy>
-    </Action>
-    {hint && <Copy style={s.body} accessibilityLiveRegion="polite">{question.hint}</Copy>}
-  </>;
 }
 
 function FightReview({ answers, defeated, won, retry }: {

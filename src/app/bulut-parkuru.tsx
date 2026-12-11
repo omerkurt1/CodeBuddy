@@ -1,5 +1,6 @@
 import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
+import { useAudioPlayer } from 'expo-audio';
 import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -8,13 +9,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import atlas from '../../assets/bulut-parkuru/atlas.json';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
-import { LifeQuestion } from '../components/LifeQuestion';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
-import { advanceDuck, cloudLesson, finishX, ground, islands, newDuckRun, obstacles, requestJump, reviveDuck, sceneHeight, stars, type Runner } from '../data/bulutParkuru';
+import { advanceDuck, cloudLesson, ground, newDuckRun, obstacleBottom, requestJump, reviveDuck, routes, sceneHeight, type Runner } from '../data/bulutParkuru';
+import { playCue } from '../data/demoAudio';
 import { fonts } from '../theme';
 
 const art = {
+  forest: require('../../assets/bulut-parkuru/forest.webp'),
+  winterSky: require('../../assets/bulut-parkuru/winterSky.webp'),
+  snowLeft: require('../../assets/bulut-parkuru/snowLeft.webp'),
+  snowTurf: require('../../assets/bulut-parkuru/snowTurf.webp'),
+  snowRight: require('../../assets/bulut-parkuru/snowRight.webp'),
+  crate: require('../../assets/bulut-parkuru/crate.webp'),
+  stomper: require('../../assets/bulut-parkuru/stomper.webp'),
   sky: require('../../assets/bulut-parkuru/sky.webp'),
   clouds: require('../../assets/bulut-parkuru/clouds.webp'),
   hills: require('../../assets/bulut-parkuru/hills.webp'),
@@ -39,6 +50,17 @@ export default function BulutParkuru() {
 function DuckRun({ active, review, remember }: { active: boolean; review: React.ReactNode; remember: () => void }) {
   const viewport = useWindowDimensions();
   const [game, setGame] = useState(newDuckRun);
+  const hud = useGameCodeHud('tur_donusumu');
+  const { pushCode, resetCode, advanceQuestion } = hud;
+  const layout = routes[game.route];
+  const starSound = useAudioPlayer(require('../../assets/demo-audio/star.wav'));
+  const lastStarCount = useRef(0);
+  useEffect(() => {
+    if (active && game.stars.length > lastStarCount.current) {
+      playCue(starSound, .33);
+    }
+    lastStarCount.current = game.stars.length;
+  }, [active, game.stars.length, starSound]);
   const [loaded, setLoaded] = useState(Platform.OS !== 'web');
   const [loadError, setLoadError] = useState(false);
   const reduced = useReducedLessonMotion();
@@ -72,12 +94,13 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
       const pressedButton = event.target instanceof HTMLElement && event.target.closest('button, [role="button"]');
       if (!event.repeat && (event.code === 'ArrowUp' || event.code === 'Space' && !pressedButton)) {
         event.preventDefault();
+        pushCode(hud.difficulty === 'kolay' ? 'zipla()' : 'yukseklik = int("12")', 'Engeli aş!');
         setGame(requestJump);
       }
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [playing]);
+  }, [playing, pushCode, hud.difficulty]);
 
   return (
     <SafeAreaView style={s.page}>
@@ -96,25 +119,50 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
               <Copy style={s.starNumber}>{game.stars.length}</Copy>
             </View>
           </View>
+          {game.phase === 'ready' && <View style={s.routes}>
+            {routes.map(({ name }, index) => <Action key={name} accessibilityLabel={name}
+              accessibilityState={{ selected: index === game.route }} onPress={() => setGame(newDuckRun(index))}
+              style={[s.route, index === game.route && s.routeActive]}>
+              <Copy style={s.routeLabel}>{name}</Copy>
+            </Action>)}
+          </View>}
           <RememberLesson onPress={remember} ink={c.blue} />
-          {game.phase === 'question' && <LifeQuestion record={analysis.record} prompt="Tırnak içindeki 1’i tam sayıya çevir." code={'can = can + ___("1")'}
-            answer="int" feedback="Tırnak içindeki 1 bir metin. Toplamadan önce sayıya çevirmelisin."
-            hints={['Python, tırnak içindeki rakamı metin gibi okur. Tam sayı elde etmek için türünü değiştir.',
-              '"4" bir metindir. int("4") ise 4 sayısını verir.']}
-            resolve={(value) => setGame((state) => reviveDuck(state, value))} />}
           <View style={[s.stage, { height }]} testID="bulut-stage">
             {Platform.OS === 'web' ? <Canvas game={game} width={width} height={height} logicalWidth={logicalWidth}
               reduced={reduced} ready={setLoaded} failed={setLoadError} /> : <NativeScene game={game} width={width} logicalWidth={logicalWidth} reduced={reduced} />}
             <View pointerEvents="none" style={s.progress} testID="bulut-progress" accessibilityRole="progressbar"
-              accessibilityLabel="Parkur ilerlemesi" aria-valuemin={0} aria-valuemax={finishX} aria-valuenow={Math.round(game.x)}>
-              <View style={[s.completion, { width: `${game.x / finishX * 100}%` }]} />
+              accessibilityLabel="Parkur ilerlemesi" aria-valuemin={0} aria-valuemax={layout.finish} aria-valuenow={Math.round(game.x)}>
+              <View style={[s.completion, { width: `${game.x / layout.finish * 100}%` }]} />
             </View>
-            {playing && <Pressable accessibilityLabel="Parkura dokun ve zıpla" onTouchStart={() => setGame(requestJump)}
-              onPressIn={() => setGame(requestJump)} style={StyleSheet.absoluteFill} />}
+            {playing && <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={!wide} />}
+            {playing && <Pressable accessibilityLabel="Parkura dokun ve zıpla" onTouchStart={() => {
+                pushCode('zipla()', 'Parkurda zıpladı');
+                setGame(requestJump);
+              }}
+              onPressIn={() => {
+                pushCode('zipla()', 'Parkurda zıpladı');
+                setGame(requestJump);
+              }} style={StyleSheet.absoluteFill} />}
+            {game.phase === 'question' && (
+              <InStageChallengeOverlay
+                question={hud.currentQuestion}
+                mode="rescue"
+                compact={!wide}
+                record={analysis.record}
+                onResolve={(passed) => {
+                  advanceQuestion();
+                  if (passed) pushCode('can = can + int("1")', '+1 ekstra can!');
+                  setGame((state) => reviveDuck(state, passed ? 'int' : undefined));
+                }}
+              />
+            )}
             {game.phase === 'ready' && <View style={s.center}>
               {loadError ? <Copy style={s.status}>Parkur görselleri yüklenemedi. Sayfayı yenile.</Copy>
                 : !loaded ? <Copy style={s.status}>Parkur hazırlanıyor…</Copy>
-                  : <Action onPress={() => setGame({ ...newDuckRun(), phase: 'run' })} style={s.primary}>
+                  : <Action onPress={() => {
+                    resetCode('kosu = True', `${hud.meta.label} parkur`);
+                    setGame({ ...newDuckRun(game.route), phase: 'run' });
+                  }} style={s.primary}>
                     <Feather name="play" size={18} color={c.ink} /><Copy style={s.actionLabel}>Koşuya başla</Copy>
                   </Action>}
             </View>}
@@ -124,9 +172,13 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
             {(game.phase === 'won' || game.phase === 'lost') && <View style={s.shade}>
               <View style={s.dialog}>
                 <Copy accessibilityRole="header" style={s.dialogTitle}>{game.phase === 'won' ? 'Finişe ulaştın!' : 'Koşu bitti'}</Copy>
-                <Copy style={s.body}>{game.wrong ? 'int() ile metni tam sayıya çevirebilirsin.' : `${game.stars.length} / ${stars.length} yıldız topladın.`}</Copy>
+                <Copy style={s.body}>{game.wrong ? 'int() ile metni tam sayıya çevirebilirsin.' : `${game.stars.length} / ${layout.stars.length} yıldız topladın.`}</Copy>
                 <GameReviewLink answers={analysis.answers} />
-                <Action style={s.primary} onPress={() => { analysis.reset(); setGame({ ...newDuckRun(), phase: 'run' }); }}>
+                {game.phase === 'won' && game.route + 1 < routes.length && <Action style={s.primary}
+                  onPress={() => { analysis.reset(); setGame(newDuckRun(game.route + 1)); }}>
+                  <Copy style={s.actionLabel}>Sonraki parkur</Copy>
+                </Action>}
+                <Action style={s.primary} onPress={() => { analysis.reset(); setGame({ ...newDuckRun(game.route), phase: 'run' }); }}>
                   <Feather name="rotate-ccw" size={17} color={c.ink} /><Copy style={s.actionLabel}>Yeniden oyna</Copy>
                 </Action>
               </View>
@@ -137,7 +189,10 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
               <Copy style={s.instruction}>{Platform.OS === 'web' ? 'Dokun veya Boşluk tuşuna bas.' : 'Zıplamak için ekrana dokun.'}</Copy>
               <Copy style={s.life}>{game.spent ? 'Ekstra can kullanıldı' : '1 geri dönüş hakkı'}</Copy>
             </View>
-            <Action accessibilityLabel="Zıpla" disabled={!playing} onPress={() => setGame(requestJump)} style={s.jump}>
+            <Action accessibilityLabel="Zıpla" disabled={!playing} onPress={() => {
+              pushCode('zipla()', 'Engel geçişi');
+              setGame(requestJump);
+            }} style={s.jump}>
               <Feather name="arrow-up" size={17} color={c.white} /><Copy style={s.jumpText}>Zıpla</Copy>
             </Action>
           </View>
@@ -155,29 +210,35 @@ function drawings(game: Runner, width: number, reduced: boolean) {
   function draw(id: string, key: Piece['key'], x: number, y: number, w: number, h: number, frame?: number) {
     if (x < width && x + w > 0) pieces.push({ id, key, x, y, w, h, frame });
   }
-  draw('sky', 'sky', 0, 0, width, sceneHeight);
-  for (const [key, factor] of [['clouds', .13], ['hills', .27]] as const) {
+  const layout = routes[game.route];
+  draw('sky', game.route === 1 ? 'forest' : game.route === 2 ? 'winterSky' : 'sky', 0, 0, width, sceneHeight);
+  if (game.route === 0) for (const [key, factor] of [['clouds', .13], ['hills', .27]] as const) {
     const backdropWidth = Math.max(510, width);
     const offset = reduced ? 0 : (camera * factor) % backdropWidth;
     draw(key, key, -offset, 0, backdropWidth + 1, sceneHeight);
     draw(`${key}-2`, key, backdropWidth - offset, 0, backdropWidth + 1, sceneHeight);
   }
-  for (const [start, end] of islands) {
+  const [tileLeft, tileMiddle, tileRight] = game.route === 2
+    ? ['snowLeft', 'snowTurf', 'snowRight'] as const : ['left', 'turf', 'right'] as const;
+  for (const [start, end, top = ground] of layout.islands) {
     const cap = 39;
     const middle = end - start - cap * 2;
     const tiles = Math.ceil(middle / 42);
     const step = middle / tiles;
-    draw(`left-${start}`, 'left', start - camera, ground, cap + .4, 68);
+    draw(`left-${start}`, tileLeft, start - camera, top, cap + .4, sceneHeight - top);
     for (let index = 0; index < tiles; index++) {
-      draw(`turf-${start}-${index}`, 'turf', start + cap + step * index - camera, ground, step + .4, 68);
+      draw(`turf-${start}-${index}`, tileMiddle, start + cap + step * index - camera, top, step + .4, sceneHeight - top);
     }
-    draw(`right-${start}`, 'right', end - cap - camera, ground, cap, 68);
+    draw(`right-${start}`, tileRight, end - cap - camera, top, cap, sceneHeight - top);
   }
-  for (const item of obstacles) draw(`obstacle-${item.x}`, item.kind, item.x - camera, ground - item.h, item.w, item.h);
-  for (const star of stars) {
+  for (const item of layout.obstacles) {
+    const bottom = obstacleBottom(item, game.route, game.x);
+    draw(`obstacle-${item.x}`, item.kind, item.x - camera, bottom - item.h, item.w, item.h);
+  }
+  for (const star of layout.stars) {
     if (!game.stars.includes(star.id)) draw(`star-${star.id}`, 'star', star.x - camera - 10, star.y - 10, 20, 20);
   }
-  draw('finish', 'sign', finishX - camera, ground - 57, 43, 57);
+  draw('finish', 'sign', layout.finish - camera, (layout.islands.at(-1)?.[2] ?? ground) - 57, 43, 57);
   const pose = game.phase === 'question' || game.phase === 'lost' ? 'hurt'
     : game.phase !== 'run' ? 'idle' : game.grounded ? 'run' : game.vy < 0 ? 'rise' : 'fall';
   const [offset, length] = atlas.clips[pose];
@@ -185,7 +246,7 @@ function drawings(game: Runner, width: number, reduced: boolean) {
     : pose === 'run' ? Math.floor(game.poseAge * 22) % length : Math.min(length - 1, Math.floor(game.poseAge * 17)));
   const h = 58;
   const w = h * atlas.width / atlas.height;
-  draw('duck', 'duck', game.x - w / 2 - camera, Math.min(game.feet, sceneHeight - 6) - h + 2, w, h, frame);
+  draw('duck', 'duck', game.x - w / 2 - camera, Math.min(game.feet, sceneHeight - 6) - h * atlas.feet[frame] / atlas.height, w, h, frame);
   return pieces;
 }
 
@@ -243,6 +304,11 @@ function NativeScene({ game, width, logicalWidth, reduced }: { game: Runner; wid
 }
 
 const s = StyleSheet.create({
+  routes: { flexDirection: 'row', gap: 5 },
+  route: { flex: 1, paddingHorizontal: 5, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.white, justifyContent: 'center', alignItems: 'center' },
+  routeActive: { backgroundColor: c.peach, borderColor: '#997331' },
+  routeLabel: { color: c.ink, fontFamily: fonts.black, textAlign: 'center', fontSize: 12 },
+
   page: { flex: 1, backgroundColor: c.page },
   scroll: { alignItems: 'center', paddingHorizontal: 11, paddingVertical: 10 },
   shell: { gap: 10 },

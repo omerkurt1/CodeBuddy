@@ -1,0 +1,15 @@
+CodeBuddy demo sesleri
+
+loop_0.wav, loop_5_0.wav
+domasx2 / OpenGameArt, Racing Car Engine Sound Loops
+CC0 1.0
+https://opengameart.org/content/racing-car-engine-sound-loops
+https://github.com/yashimosh/border-run/blob/main/CREDITS.md
+
+WAV efektleri (Kenney OGG dosyalarından dönüştürüldü)
+Kenney, RPG Audio, Sci-Fi Sounds ve Impact Sounds
+CC0 1.0
+https://kenney.nl/assets/rpg-audio
+https://kenney.nl/assets/sci-fi-sounds
+https://kenney.nl/assets/impact-sounds
+https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md

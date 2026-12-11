@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Modal, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BuddySprite } from '../components/BuddySprite';
 import { GameTile, tileWidth } from '../components/GameTile';
@@ -25,6 +25,7 @@ import {
   TREASURE_GAME_ID,
   type ClassLeaderboard,
 } from '../data/storage';
+import { difficultyMeta, type GameDifficulty } from '../data/questionBank';
 import { useSession } from '../SessionProvider';
 import { colors, fonts } from '../theme';
 
@@ -41,6 +42,7 @@ const p = {
   secondaryBtn: '#DCE7D0',
   selfRow: '#EEF4E7',
   leaderRowBg: 'rgba(255,255,255,0.42)',
+  backdrop: 'rgba(20, 29, 23, 0.72)',
   accent: '#E84C22',
   accentDepth: '#B53412',
   accentInk: '#A92D0E',
@@ -54,6 +56,20 @@ const p = {
 } as const;
 
 type StoreTab = 'vitrin' | 'rota' | 'arsiv' | 'siralama';
+
+const DIFFICULTY_GAMES = new Set<GalleryRoute>([
+  '/mahalle-kargo',
+  '/basket-atma',
+  '/hazine-avcisi',
+  '/iki-kisilik-dart',
+  '/bulut-parkuru',
+  '/iz-arenasi',
+  '/drag-yarisi',
+  '/cek-birak-golf',
+  '/cizgi-arenasi',
+  '/ray-kosusu',
+  '/stil-atolyesi',
+]);
 
 const gallery = [
   ['/stil-atolyesi', 'Stil Atölyesi', 'Stil Atölyesi’ni oyna', 'Python · Listeler', require('../../assets/stil-atolyesi/cover.webp'), 'peach', true],
@@ -117,6 +133,7 @@ export default function LibraryScreen() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [languageFilter, setLanguageFilter] = useState<'Tümü' | ProgrammingLanguage>('Tümü');
   const [difficultyFilter, setDifficultyFilter] = useState<'Hepsi' | DifficultyLevel>('Hepsi');
+  const [pendingGame, setPendingGame] = useState<{ route: GalleryRoute; title: string } | null>(null);
   const [leaderboard, setLeaderboard] = useState<ClassLeaderboard | null>(null);
   const [error, setError] = useState('');
   const { session, logout, getLeaderboard } = useSession();
@@ -389,7 +406,13 @@ export default function LibraryScreen() {
                           contain={contain}
                           completed={completion[route]}
                           width={shelfCardWidth}
-                          onPress={() => router.push(route)}
+                          onPress={() => {
+                            if (DIFFICULTY_GAMES.has(route)) {
+                              setPendingGame({ route, title });
+                            } else {
+                              router.push(route);
+                            }
+                          }}
                         />
                       );
                     })}
@@ -619,6 +642,83 @@ export default function LibraryScreen() {
           )}
         </View>
       </ScrollView>
+
+      <Modal
+        visible={pendingGame !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingGame(null)}
+      >
+        <View style={[styles.diffOverlay, { backgroundColor: p.backdrop }]}>
+          <View style={[styles.diffDialog, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
+            <View style={styles.diffHead}>
+              <View style={styles.diffTitleWrap}>
+                <Copy accessibilityRole="header" style={[styles.diffTitle, { color: p.cardInk }]}>
+                  {pendingGame?.title ?? ''}
+                </Copy>
+                <Copy style={[styles.diffSubtitle, { color: p.cardMuted }]}>
+                  Kod sorularının zorluk seviyesini seç
+                </Copy>
+              </View>
+              <Action
+                accessibilityLabel="Zorluk seçimini kapat"
+                focusColor={p.focus}
+                onPress={() => setPendingGame(null)}
+                style={[styles.diffClose, { backgroundColor: p.trackBg, borderColor: p.line }]}
+              >
+                <Feather name="x" size={18} color={p.cardInk} />
+              </Action>
+            </View>
+
+            <View style={styles.diffList}>
+              {(['kolay', 'orta', 'zor'] as const).map((diffId: GameDifficulty) => {
+                const info = difficultyMeta(diffId);
+                const recommended = diffId === 'kolay';
+                return (
+                  <Action
+                    key={diffId}
+                    accessibilityLabel={`${info.label} zorlukta başlat, ${info.short}`}
+                    focusColor={p.focus}
+                    onPress={() => {
+                      const target = pendingGame?.route;
+                      setPendingGame(null);
+                      if (target) {
+                        router.push(`${target}?zorluk=${diffId}` as never);
+                      }
+                    }}
+                    pressedStyle={styles.chipPressed}
+                    style={[
+                      styles.diffOption,
+                      {
+                        backgroundColor: recommended ? p.selfRow : p.trackBg,
+                        borderColor: recommended ? p.accent : p.line,
+                        borderBottomColor: recommended ? p.accentDepth : p.depth,
+                      },
+                    ]}
+                  >
+                    <View style={styles.diffOptionMain}>
+                      <View style={styles.diffOptionTop}>
+                        <Copy style={[styles.diffOptionTitle, { color: p.cardInk }]}>{info.label}</Copy>
+                        {recommended && (
+                          <View style={[styles.diffBadge, { backgroundColor: p.accent }]}>
+                            <Copy style={[styles.diffBadgeText, { color: p.onAccent }]}>Önerilen</Copy>
+                          </View>
+                        )}
+                      </View>
+                      <Copy style={[styles.diffOptionDesc, { color: p.cardMuted }]}>{info.desc}</Copy>
+                    </View>
+                    <View style={[styles.diffPoints, { backgroundColor: recommended ? p.accent : p.card }]}>
+                      <Copy style={[styles.diffPointsText, { color: recommended ? p.onAccent : p.accentInk }]}>
+                        {info.pointsLabel}
+                      </Copy>
+                    </View>
+                  </Action>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -832,4 +932,55 @@ const styles = StyleSheet.create({
   rankText: { fontFamily: fonts.black, fontSize: 14, fontVariant: ['tabular-nums'] },
   leaderName: { flex: 1, fontFamily: fonts.extraBold, fontSize: 15 },
   leaderPoints: { fontFamily: fonts.black, fontSize: 15, fontVariant: ['tabular-nums'] },
+  diffOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  diffDialog: {
+    width: '100%',
+    maxWidth: 440,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderBottomWidth: 5,
+    padding: 20,
+    gap: 14,
+  },
+  diffHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  diffTitleWrap: { flex: 1, gap: 2 },
+  diffTitle: { fontFamily: fonts.black, fontSize: 23, lineHeight: 28 },
+  diffSubtitle: { fontSize: 14, lineHeight: 20 },
+  diffClose: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  diffList: { gap: 10 },
+  diffOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    padding: 13,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+  },
+  diffOptionMain: { flex: 1, gap: 3 },
+  diffOptionTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  diffOptionTitle: { fontFamily: fonts.black, fontSize: 17 },
+  diffBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  diffBadgeText: { fontFamily: fonts.black, fontSize: 11 },
+  diffOptionDesc: { fontSize: 13, lineHeight: 18 },
+  diffPoints: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, flexShrink: 0 },
+  diffPointsText: { fontFamily: fonts.black, fontSize: 13, fontVariant: ['tabular-nums'] },
 });

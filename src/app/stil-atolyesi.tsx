@@ -2,12 +2,14 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { GameReview, useGameReview } from '../components/GameReview';
 import { useArcadeLesson } from '../components/LessonIntro';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
-import { runLessonPython } from '../data/lessonPython';
 import { categories, equipPiece, initialOutfit, outfitLayers, wardrobe, type Category, type StudioMode, type WardrobePiece } from '../data/stilAtolyesi';
 import { fonts } from '../theme';
 
@@ -18,8 +20,6 @@ const lesson = {
   examples: ['renkler = ["mavi"]', 'renkler = renkler + ["mor"]', 'print(renkler)\n# ["mavi", "mor"]'],
   captions: ['Listeyi köşeli parantezle yazabilirsin.', '+ işareti ikinci listenin öğelerini ilk listenin sonuna ekler.', 'Önce mavi vardı. Şimdi listede mavi ve mor var.'],
 };
-const solution = 'kombin = kombin + ["taç"]';
-const hint = 'İki listeyi birleştiren tek bir işaret arıyoruz. Örneğin [1] + [2], [1, 2] olur.';
 const colors = {
   ink: '#211733', soft: '#5B476F', canvas: '#F4ECFB', card: '#FFFBFF', edge: '#D9C5E5',
   grape: '#592B83', white: '#FFFFFF', runway: '#202441', floor: '#2E3559', blush: '#EED2F1',
@@ -35,51 +35,32 @@ export default function StyleStudio() {
   const [angled, setAngled] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [question, setQuestion] = useState<WardrobePiece>();
-  const [answer, setAnswer] = useState('');
-  const [feedback, setFeedback] = useState('');
-  const [showHint, setShowHint] = useState(false);
   const [finished, setFinished] = useState(false);
   const review = useGameReview(!!question && !learning.paused);
+  const hud = useGameCodeHud('listeler');
+  const { pushCode, resetCode, advanceQuestion } = hud;
   const outfit = outfits[mode];
   const dress = outfit.dress;
 
   function equip(item: WardrobePiece) {
     setOutfits((previous) => ({ ...previous, [mode]: equipPiece(previous[mode], item) }));
+    pushCode(
+      hud.difficulty === 'kolay' ? `ekle("${item.id}")` : `kombin = kombin + ["${item.id}"]`,
+      `${item.label} seçildi`,
+    );
   }
 
   function choose(item: WardrobePiece) {
     if (item.id === 'tiara' && !unlocked) {
-      setAnswer('');
-      setFeedback('');
-      setShowHint(false);
       setQuestion(item);
     } else {
       equip(item);
     }
   }
 
-  function check() {
-    const sign = answer.trim();
-    if (!question || !sign) return;
-    const validOperator = /^[+*%-]$|^[/]{1,2}$/.test(sign);
-    const attempt = `kombin = kombin ${sign} ["taç"]`;
-    const result = validOperator
-      ? runLessonPython(`${attempt}\nprint(kombin)`, { kombin: ['elbise'] }, 'print')
-      : null;
-    const items = result?.status === 'ran' ? result.outputs[0]?.value : undefined;
-    const correct = Array.isArray(items) && items.length === 2 && items[0] === 'elbise' && items[1] === 'taç';
-    review.record({ label: 'Altın taç', correct, code: solution, attempt, caption: hint });
-    if (correct) {
-      setUnlocked(true);
-      equip(question);
-      setQuestion(undefined);
-    } else {
-      setFeedback('Listeye taç eklenmedi. İşareti değiştirip yeniden dene.');
-    }
-  }
-
   function restart() {
     review.reset();
+    resetCode('kombin = ["elbise"]', `${hud.meta.label} atölye`);
     setOutfits(initialOutfit);
     setCategory('top');
     setUnlocked(false);
@@ -106,7 +87,7 @@ export default function StyleStudio() {
             <Copy style={s.linkText}>Buddy’yle hazırlan</Copy>
           </Action>
         </View>
-        <Copy accessibilityRole="header" style={s.title}>Stil Atölyesi</Copy>
+        <Copy accessibilityRole="header" style={s.title}>{`Stil Atölyesi · ${hud.meta.label}`}</Copy>
         <View style={s.modes}>
           <Action accessibilityState={{ selected: paper }} aria-pressed={paper} style={[s.tab, paper && s.tabOn]} onPress={() => setMode('paper')} focusColor={colors.grape}>
             <Copy style={[s.tabText, paper && s.tabTextOn]}>2B · Kâğıt bebek</Copy>
@@ -132,6 +113,33 @@ export default function StyleStudio() {
             {!paper && <Action accessibilityLabel={angled ? 'Önden bak' : 'Çaprazdan bak'} style={s.angle} focusColor={colors.white} onPress={() => setAngled(!angled)}>
               <Feather name="rotate-cw" size={16} color={colors.white} /><Copy style={s.angleText}>{angled ? 'Önden bak' : 'Çaprazdan bak'}</Copy>
             </Action>}
+            {!finished && !question && (
+              <LiveCodeStrip
+                entries={hud.liveEntries}
+                level={hud.liveLevel}
+                compact={!desktop}
+                rightOffset={paper ? 10 : 128}
+              />
+            )}
+            {question && (
+              <InStageChallengeOverlay
+                question={hud.currentQuestion}
+                mode="boost"
+                heading="Altın Taç Kilidi"
+                rewardText="Altın Taç Kilidini Aç"
+                compact
+                record={review.record}
+                onCancel={() => setQuestion(undefined)}
+                onResolve={(passed) => {
+                  advanceQuestion();
+                  if (passed && question) {
+                    setUnlocked(true);
+                    equip(question);
+                  }
+                  setQuestion(undefined);
+                }}
+              />
+            )}
           </View>
           {finished ? <View style={s.panel}>
             <GameReview answers={review.answers} detail="Kombinin hazır." retry={restart} retryLabel="Yeni kombin yap" />
@@ -170,30 +178,6 @@ export default function StyleStudio() {
         </View>
       </View>
     </ScrollView>
-    {question && <Modal visible transparent onRequestClose={() => setQuestion(undefined)}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.shade}>
-        <View style={s.question}>
-          <View style={s.questionHead}>
-            <Copy accessibilityRole="header" style={s.questionTitle}>Altın taç</Copy>
-            <Action style={s.close} onPress={() => setQuestion(undefined)} accessibilityLabel="Kod kilidini kapat" focusColor={colors.grape}>
-              <Feather name="x" size={20} color={colors.grape}/>
-            </Action>
-          </View>
-          <Copy style={s.body}>Tacı mevcut kombine eklemek için boşluğa hangi işaret gelir?</Copy>
-          <Copy style={s.code}>{'kombin = ["elbise"]\nkombin = kombin ___ ["taç"]'}</Copy>
-          <TextInput accessibilityLabel="Eksik Python işareti" autoCapitalize="none" autoCorrect={false}
-            placeholder="İşareti yaz" placeholderTextColor={colors.soft} value={answer}
-            selectTextOnFocus maxLength={2} style={s.input} onChangeText={(value) => { setAnswer(value); setFeedback(''); }}
-            onSubmitEditing={check} />
-          {!!feedback && <Copy accessibilityLiveRegion="polite" style={s.error}>{feedback}</Copy>}
-          {showHint && <Copy accessibilityLiveRegion="polite" style={s.body}>{hint}</Copy>}
-          <View style={s.questionActions}>
-            <Action style={s.primary} onPress={check} disabled={!answer.trim()} focusColor={colors.grape}><Copy style={s.primaryText}>Kontrol et</Copy></Action>
-            <Action style={s.link} onPress={() => setShowHint(!showHint)} focusColor={colors.grape}><Copy style={s.linkText}>{showHint ? 'İpucunu gizle' : 'İpucu'}</Copy></Action>
-          </View>
-        </View>
-      </ScrollView>
-    </Modal>}
     {learning.review}
   </SafeAreaView>;
 }
@@ -215,7 +199,7 @@ const s = StyleSheet.create({
   tabTextOn: { color: colors.white },
   workspace: { gap: 14, paddingBottom: 12 },
   workspaceWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  stage: { height: 302, width: '100%', overflow: 'hidden', borderRadius: 24, backgroundColor: colors.blush, borderWidth: 1, borderColor: colors.edge, alignItems: 'center', justifyContent: 'center' },
+  stage: { height: 376, width: '100%', overflow: 'hidden', borderRadius: 24, backgroundColor: colors.blush, borderWidth: 1, borderColor: colors.edge, alignItems: 'center', justifyContent: 'center' },
   stageWide: { height: 508, flex: 1, width: undefined },
   stageRunway: { backgroundColor: colors.runway, borderColor: colors.floor },
   paperFloor: { position: 'absolute', top: '77%', left: 0, right: 0, bottom: 0, backgroundColor: '#D6A9DB', borderTopWidth: 3, borderTopColor: '#ECC7ED' },

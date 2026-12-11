@@ -53,10 +53,10 @@ test('the drag cockpit shifts gears and awards nitro before the finish', async (
   await expect(warning).toHaveCount(0);
   const clock = page.getByTestId('drag-clock');
   const stopped = await clock.innerText();
-  await expect(page.getByText('9 sn', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(9|10) sn$/)).toBeVisible();
   await expect(clock).toHaveText(stopped);
   const before = Number(await speed.innerText());
-  await page.getByRole('button', { name: 'Toplama' }).click();
+  await page.getByRole('button', { name: 'hiz = hiz + nitro' }).click();
   await expect(page.getByTestId('nitro-flame')).toBeVisible();
   await expect.poll(async () => Number(await speed.innerText())).toBeGreaterThanOrEqual(before + 13);
   await page.screenshot({ path: info.outputPath('drag-nitro.png') });

@@ -18,14 +18,14 @@ test('throttle and well-timed shifts beat the rival, with one real Python warnin
       assert.equal(slow.sceneX, race.sceneX);
       assert.equal(slow.x, race.x);
       assert.equal(slow.elapsed, race.elapsed);
-      assert.equal(answerDrag(race, 0, '-').speed, race.speed);
+      assert.equal(answerDrag(race, 0, 'hiz = hiz - nitro').speed, race.speed);
       assert.equal(advanceDrag(race, 11, true, 0).phase, 'race');
-      const boosted = answerDrag(race, 0, '+');
+      const boosted = answerDrag(race, 0, 'hiz = hiz + nitro');
       assert.equal(boosted.speed - race.speed, nitroGain);
-      assert.equal(answerDrag(boosted, 0, '+'), boosted);
+      assert.equal(answerDrag(boosted, 0, 'hiz = hiz + nitro'), boosted);
       race = boosted;
     }
-    if (race.gear < 5 && rpm(race, true) >= 6200 && !race.nitro) race = shift(race, 1, true);
+    if (race.gear < 5 && rpm(race) >= 6200 && !race.nitro) race = shift(race, 1, true);
     race = advanceDrag(race, .02, true, 0);
   }
   assert.equal(events, 1);

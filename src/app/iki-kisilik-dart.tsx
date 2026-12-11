@@ -2,9 +2,12 @@ import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ArcadeButton, ArcadeScreen, CodeBreak, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
+import { ArcadeButton, ArcadeScreen, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Copy } from '../components/ui';
-import { dartQuestions, dartScore, type Point } from '../data/arcade';
+import { dartScore, type Point } from '../data/arcade';
 
 const accent = '#ffc779';
 const players = ['Turuncu', 'Mavi'];
@@ -25,6 +28,8 @@ export default function DartGame() {
   const [questionPlayer, setQuestionPlayer] = useState<number>();
   const [target, setTarget] = useState<Point>({ x: .5, y: .5 });
   const clock = useRef(0);
+  const hud = useGameCodeHud('degiskenler');
+  const { pushCode, resetCode, advanceQuestion } = hud;
   const player = hits.length % 2;
   const round = Math.min(3, Math.floor(hits.length / 2) + 1);
   const done = hits.length === 6;
@@ -42,11 +47,16 @@ export default function DartGame() {
     if (!active) return;
     const score = dartScore((target.x - .5) * 2, (target.y - .5) * 2);
     setHits([...hits, { ...target, player, score }]);
+    pushCode(
+      hud.difficulty === 'kolay' ? `puan = ${score}` : `skor = skor + ${score}`,
+      `${players[player]} isabet!`,
+    );
     if (round === 2) setQuestionPlayer(player);
   }
 
   function restart() {
     analysis.reset();
+    resetCode('tur = 1', 'Düello başladı');
     setHits([]);
     setBonuses([0, 0]);
     setTarget({ x: .5, y: .5 });
@@ -56,7 +66,7 @@ export default function DartGame() {
   const totals = players.map((_, index) => hits.reduce((sum, hit) => sum + (hit.player === index ? hit.score : 0), bonuses[index]));
   const last = hits.at(-1);
   const result = totals[0] === totals[1] ? 'Berabere!' : players[totals[0] > totals[1] ? 0 : 1] + ' kazandı!';
-  return <ArcadeScreen title="İki Kişilik Dart" instruction="Nişan doğru yere gelince at. İkiniz de üçer ok atarsınız." accent={accent}>
+  return <ArcadeScreen title="İki Kişilik Dart" instruction={`${hud.meta.label} · Nişan doğru yere gelince at.`} accent={accent}>
     <View style={s.bar}>
       {scoreLine(players[0], totals[0], playerColors[0])}
       {scoreLine('Tur', round + ' / 3', '#f3fbff')}
@@ -75,16 +85,33 @@ export default function DartGame() {
           <Feather name="crosshair" size={26} color={playerColors[player]} />
         </View>}
       </View>
+      {started && !done && questionPlayer === undefined && (
+        <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={width < 500} />
+      )}
+      {questionPlayer !== undefined && (
+        <InStageChallengeOverlay
+          question={hud.currentQuestion}
+          mode="boost"
+          heading={`${players[questionPlayer]} Bonus Kodu`}
+          rewardText="+10 Bonus Puan"
+          compact={width < 500}
+          record={(answer) => analysis.record({ ...answer, label: players[questionPlayer] + ' · ' + answer.label })}
+          onResolve={(correct) => {
+            advanceQuestion();
+            if (correct) {
+              setBonuses((scores) => scores.map((sc, index) => sc + (index === questionPlayer ? 10 : 0)));
+              pushCode('bonus = bonus + 10', `${players[questionPlayer]} +10!`);
+            }
+            setQuestionPlayer(undefined);
+          }}
+        />
+      )}
     </View>
     <Copy accessibilityLiveRegion="polite" style={s.text}>
       {done ? result : last ? players[last.player] + ' ' + last.score + ' puan aldı.' : 'Arkadaşınla sırayla at.'}
     </Copy>
     {done && questionPlayer === undefined && <GameReviewLink answers={analysis.answers} detail={result} />}
-    {questionPlayer !== undefined ? <CodeBreak record={(answer) => analysis.record({ ...answer, label: players[questionPlayer] + ' · ' + answer.label })} key={questionPlayer} question={dartQuestions[questionPlayer]} accent={accent}
-      finish={(correct) => {
-        if (correct) setBonuses((scores) => scores.map((score, index) => score + (index === questionPlayer ? 10 : 0)));
-        setQuestionPlayer(undefined);
-      }} /> : <View style={s.row}>
+    {questionPlayer === undefined && <View style={s.row}>
       <ArcadeButton label={done ? 'Rövanş' : started ? players[player] + ' atsın' : 'Düelloyu başlat'}
         accent={active ? playerColors[player] : accent} onPress={active ? throwDart : restart} />
     </View>}

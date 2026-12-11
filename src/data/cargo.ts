@@ -1,3 +1,5 @@
+import type { SkillLevel } from './questionBank.ts';
+
 export const WORLD_W = 176;
 export const WORLD_H = 128;
 export const ROAD_W = 14;
@@ -684,6 +686,11 @@ export function stepPaperRoute(state: RouteState, input: RouteInput, rawDt: numb
 export function answerCargoQuestion(state: RouteState, value?: string): RouteState {
   if (state.phase !== 'question') return state;
   const ok = value?.trim() === cargoQuestion.answer;
+  return applyCargoRescueResult(state, ok);
+}
+
+export function applyCargoRescueResult(state: RouteState, ok: boolean): RouteState {
+  if (state.phase !== 'question') return state;
   if (!ok) {
     return { ...state, phase: 'lost', wrongAnswer: true };
   }
@@ -698,6 +705,121 @@ export function answerCargoQuestion(state: RouteState, value?: string): RouteSta
       invulnTimer: 2.5,
       boostTimer: 1.0,
     },
+  };
+}
+
+export function applyCargoWarmupBonus(state: RouteState): RouteState {
+  return {
+    ...state,
+    score: state.score + 50,
+    bike: {
+      ...state.bike,
+      boostTimer: Math.max(state.bike.boostTimer, 1.8),
+      invulnTimer: Math.max(state.bike.invulnTimer, 2.0),
+    },
+  };
+}
+
+export function applyCargoBoostReward(state: RouteState, ok: boolean): RouteState {
+  if (!ok) return state;
+  return {
+    ...state,
+    score: state.score + 150,
+    timeLeft: state.timeLeft + 10,
+    bike: {
+      ...state.bike,
+      boostTimer: Math.max(state.bike.boostTimer, 2.2),
+      invulnTimer: Math.max(state.bike.invulnTimer, 2.2),
+    },
+  };
+}
+
+export type CargoLiveEvent = SfxEvent | 'driftStart' | 'lowTime' | 'start' | 'warmup' | 'boostCode';
+
+export function formatCargoLiveCode(
+  event: CargoLiveEvent,
+  state: RouteState,
+  level: SkillLevel,
+): { code: string; comment: string; tag: string } {
+  const total = state.mailboxes.length;
+  const kalan = Math.max(0, total - state.delivered);
+  const chargePct = Math.round(state.bike.driftCharge * 100);
+
+  if (event === 'warmup') {
+    return {
+      tag: 'Hazırlık',
+      code: level >= 3 ? 'if hazirlik_ok == True: turbo_ac(sure=1.8)' : 'turbo = 1.8',
+      comment: '+50 puan & başlangıç hızı!',
+    };
+  }
+  if (event === 'boostCode') {
+    return {
+      tag: 'Kod Turbo',
+      code: level >= 3 ? 'if kod_dogru and sarj >= 80: sure += 10' : 'sure = sure + 10',
+      comment: 'Turbo + 150 puan!',
+    };
+  }
+  if (event === 'start') {
+    return {
+      tag: 'Rota',
+      code: level >= 3 ? 'for kutu in kutular: if kutu == "bos": at(kutu)' : 'teslimat = 0',
+      comment: `${total} kutu bekliyor`,
+    };
+  }
+  if (event === 'driftStart') {
+    return {
+      tag: 'Drift',
+      code: level >= 2 ? `if drift == True: drift_sarji = ${chargePct}` : `drift_sarji = ${chargePct}`,
+      comment: chargePct >= 100 ? 'Bırak ve fırlat!' : 'Şarj doluyor',
+    };
+  }
+  if (event === 'boost') {
+    return {
+      tag: 'Turbo',
+      code: level >= 2 ? 'if drift_sarji >= 100: hiz = hiz * 1.5' : 'turbo_ac()',
+      comment: `Drift #${state.driftCount} aktif!`,
+    };
+  }
+  if (event === 'throw') {
+    return {
+      tag: 'Atış',
+      code: level >= 2 ? `gazete_at(kalan=${kalan})` : 'gazete_at()',
+      comment: 'Kutu taranıyor',
+    };
+  }
+  if (event === 'deliver' || event === 'driftDeliver') {
+    if (level >= 3) {
+      return {
+        tag: event === 'driftDeliver' ? 'Drift!' : 'Teslim',
+        code: `if kutu == "bos": teslimat = ${state.delivered}`,
+        comment: event === 'driftDeliver' ? `+150 drift (${state.delivered}/${total})` : `+100 (${state.delivered}/${total})`,
+      };
+    }
+    return {
+      tag: event === 'driftDeliver' ? 'Drift!' : 'Teslim',
+      code: `teslimat = ${state.delivered}`,
+      comment: event === 'driftDeliver' ? `${state.delivered}/${total} · Drift bonusu!` : `${state.delivered}/${total} teslim`,
+    };
+  }
+  if (event === 'crash') {
+    return {
+      tag: 'Çarpma',
+      code: level >= 2 ? `if carpisma: can = ${state.hearts}` : `can = ${state.hearts}`,
+      comment: state.hearts > 0 ? 'Dikkatli sür!' : 'Can kurtarma!',
+    };
+  }
+  if (event === 'lowTime') {
+    const sec = Math.ceil(state.timeLeft);
+    return {
+      tag: 'Süre',
+      code: `if kalan_sure < 15: uyari(${sec})`,
+      comment: `${sec} sn kaldı!`,
+    };
+  }
+  return {
+    tag: 'Bitiş',
+    code: `if teslimat == ${total}: zafer(${state.score})`,
+    comment: 'Tüm gazeteler dağıldı!',
   };
 }
 

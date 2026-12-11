@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { StyleSheet, View } from 'react-native';
 import { LoadingScreen, PrimaryButton, ErrorMessage } from './components/ui';
@@ -13,14 +13,19 @@ import {
   markDemoCompleted as dbMarkDemoCompleted,
   markLessonProgress,
   readClassLeaderboard,
+  readConceptMastery as dbReadConceptMastery,
   readSession,
+  recordConceptAttempt as dbRecordConceptAttempt,
   registerMember as dbRegisterMember,
   saveLastGame,
   saveWelcome,
   type ClassInfo,
   type ClassLeaderboard,
+  type ConceptAttemptResult,
+  type ConceptMastery,
   type Session,
 } from './data/storage';
+import type { CodingConcept, SkillLevel } from './data/questionBank';
 import { colors } from './theme';
 import type { LessonId, LessonProgress } from './data/lessonIds';
 
@@ -39,6 +44,8 @@ type SessionContextValue = {
   leaveClass: () => Promise<void>;
   addPoints: (gameId: string, points: number, reason?: string) => Promise<void>;
   getLeaderboard: () => Promise<ClassLeaderboard | null>;
+  getConceptMastery: (concept: CodingConcept) => Promise<ConceptMastery>;
+  recordConceptResult: (concept: CodingConcept, correct: boolean, pointsIfCorrect: number, reason?: string) => Promise<ConceptAttemptResult>;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -128,6 +135,23 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
     return readClassLeaderboard(database);
   }, [database]);
 
+  const getConceptMastery = useCallback(async (concept: CodingConcept) => {
+    return dbReadConceptMastery(database, concept);
+  }, [database]);
+
+  const recordConceptResult = useCallback(async (
+    concept: CodingConcept,
+    correct: boolean,
+    pointsIfCorrect: number,
+    reason?: string,
+  ) => {
+    const res = await dbRecordConceptAttempt(database, concept, correct, pointsIfCorrect, reason);
+    if (res.awardedPoints > 0) {
+      setSession((current) => current && { ...current, user_points: res.totalPoints });
+    }
+    return res;
+  }, [database]);
+
   if (failed) {
     return (
       <View style={styles.error}>
@@ -155,6 +179,8 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
         leaveClass,
         addPoints,
         getLeaderboard,
+        getConceptMastery,
+        recordConceptResult,
       }}
     >
       {children}
@@ -177,6 +203,7 @@ export function TemporaryGuestSessionProvider({ children }: { children: ReactNod
     seen_lesson_ids: [],
     completed_lesson_ids: [],
   });
+  const masteryRef = useRef<Partial<Record<CodingConcept, ConceptMastery>>>({});
 
   async function accountUnavailable(): Promise<never> {
     throw new Error('Hesabını ve sınıfını açmak için sayfayı yenileyip yerel kaydı yeniden dene.');
@@ -223,6 +250,65 @@ export function TemporaryGuestSessionProvider({ children }: { children: ReactNod
     },
     async getLeaderboard() {
       return null;
+    },
+    async getConceptMastery(concept) {
+      return masteryRef.current[concept] ?? {
+        concept,
+        level: 1,
+        streak: 0,
+        wrong_streak: 0,
+        correct_count: 0,
+        wrong_count: 0,
+      };
+    },
+    async recordConceptResult(concept, correct, pointsIfCorrect) {
+      const current = masteryRef.current[concept] ?? {
+        concept,
+        level: 1 as SkillLevel,
+        streak: 0,
+        wrong_streak: 0,
+        correct_count: 0,
+        wrong_count: 0,
+      };
+      let level: SkillLevel = current.level;
+      let streak = current.streak;
+      let wrong_streak = current.wrong_streak;
+      let correct_count = current.correct_count;
+      let wrong_count = current.wrong_count;
+      let leveledUp = false;
+      let leveledDown = false;
+      if (correct) {
+        correct_count += 1;
+        wrong_streak = 0;
+        streak += 1;
+        if (streak >= 2 && level < 4) {
+          level = (level + 1) as SkillLevel;
+          streak = 0;
+          leveledUp = true;
+        }
+      } else {
+        wrong_count += 1;
+        streak = 0;
+        wrong_streak += 1;
+        if (wrong_streak >= 2 && level > 1) {
+          level = (level - 1) as SkillLevel;
+          wrong_streak = 0;
+          leveledDown = true;
+        }
+      }
+      const next: ConceptMastery = { concept, level, streak, wrong_streak, correct_count, wrong_count };
+      masteryRef.current[concept] = next;
+      const safePoints = correct ? Math.max(0, Math.round(pointsIfCorrect)) : 0;
+      if (safePoints > 0) {
+        setSession((cur) => ({ ...cur, user_points: cur.user_points + safePoints }));
+      }
+      return {
+        ...next,
+        leveledUp,
+        leveledDown,
+        awardedPoints: safePoints,
+        totalPoints: session.user_points + safePoints,
+      };
     },
   };
 

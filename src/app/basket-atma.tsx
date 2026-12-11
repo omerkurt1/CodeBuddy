@@ -1,126 +1,703 @@
+import Feather from '@expo/vector-icons/Feather';
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Basket3DCanvas, playBasketSfx } from '../components/Basket3DCanvas';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { GameReviewLink, useGameReview } from '../components/GameReview';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PanResponder, StyleSheet, View } from 'react-native';
-import { ArcadeButton, ArcadeScreen, CodeBreak, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
-import { Copy } from '../components/ui';
-import { basketPosition, basketQuestion, basketRim, basketStart, gravity, type Point } from '../data/arcade';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
+import { Action, Copy } from '../components/ui';
+import {
+  IDEAL_POWER,
+  newBasketMatch,
+  resolveBasketCode,
+  shootBasket,
+  startBasketMatch,
+  stepBasket3D,
+  TOTAL_ROUNDS,
+  type BasketMatchState,
+  type BasketMode,
+} from '../data/basket3d';
+import { useSession } from '../SessionProvider';
+import { fonts } from '../theme';
 
-const accent = '#ffba75';
-
-function swipeVelocity(dx: number, dy: number): Point {
-  return { x: Math.max(-.2, Math.min(.92, .40 + dx / 220)), y: -Math.max(.8, Math.min(2.5, -dy / 62)) };
-}
+const theme = {
+  page: '#101B26',
+  panel: '#1A2B3A',
+  ink: '#F6FAFD',
+  muted: '#B8C9D8',
+  line: '#32485C',
+  accent: '#FFD052',
+  accentInk: '#17212A',
+  orange: '#FF8C32',
+  blue: '#38BDF8',
+  green: '#7CF5A4',
+  pad: '#25394A',
+} as const;
 
 export default function BasketGame() {
-  const [size, setSize] = useState({ width: 320, height: 280 });
-  const [ball, setBall] = useState(basketStart);
-  const [shot, setShot] = useState<Point & { started: number }>();
-  const [aim, setAim] = useState<Point>();
-  const [attempts, setAttempts] = useState(0);
-  const [score, setScore] = useState(0);
-  const [bonus, setBonus] = useState(false);
-  const [asked, setAsked] = useState(false);
-  const [question, setQuestion] = useState(false);
-  const [message, setMessage] = useState('');
-  const limit = bonus ? 6 : 5;
-  const done = attempts >= limit;
-  const analysis = useGameReview(question);
-  const ready = !shot && !question && !done;
-  const launch = useCallback((velocity: Point) => {
-    if (!ready) return;
-    setMessage('');
-    const started = Date.now();
-    setShot((current) => current ?? { ...velocity, started });
-  }, [ready]);
+  const { addPoints } = useSession();
+  const viewport = useWindowDimensions();
+  const compact = viewport.width < 520;
+  const width = Math.max(280, Math.min(920, viewport.width - 20));
+  const height = Math.max(290, Math.min(500, Math.round(width * (compact ? 0.9 : 0.6)), viewport.height - 255));
 
-  const gesture = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => ready,
-    onPanResponderMove: (_, state) => { setAim(swipeVelocity(state.dx, state.dy)); },
-    onPanResponderRelease: (_, state) => {
-      setAim(undefined);
-      if (state.dy < -20) launch(swipeVelocity(state.dx, state.dy));
-    },
-    onPanResponderTerminate: () => setAim(undefined),
-    onPanResponderTerminationRequest: () => false,
-  }), [ready, launch]);
+  const hud = useGameCodeHud('tur_donusumu');
+  const { pushCode, resetCode, advanceQuestion } = hud;
+
+  const stateRef = useRef<BasketMatchState>(newBasketMatch('2p'));
+  const rewardedRef = useRef(false);
+  const scoredLoggedRef = useRef(false);
+  const mutedRef = useRef(false);
+  const chargeDirRef = useRef<1 | -1>(1);
+
+  const [muted, setMuted] = useState(false);
+  const [aimX, setAimX] = useState(0);
+  const [power, setPower] = useState(IDEAL_POWER);
+  const [charging, setCharging] = useState(false);
+  const [ui, setUi] = useState(() => snapshotUi(newBasketMatch('2p')));
+
+  const analysis = useGameReview(ui.phase === 'question');
 
   useEffect(() => {
-    if (!shot) return;
-    const discriminant = shot.y ** 2 - 2 * gravity * (basketStart.y - basketRim.y);
-    const rimTime = discriminant > 0 ? (-shot.y + Math.sqrt(discriminant)) / gravity : Infinity;
-    const rimX = basketPosition(shot, rimTime).x;
-    const scored = Math.abs(rimX - basketRim.x) < .062;
-    let raf = 0;
-    function frame() {
-      const time = (Date.now() - shot!.started) / 1000;
-      const next = basketPosition(shot!, time);
-      if (next.y < 1.08 && next.x > -.12 && next.x < 1.1 && (!scored || time < rimTime + .13)) {
-        setBall(next);
-        raf = requestAnimationFrame(frame);
-        return;
+    mutedRef.current = muted;
+  }, [muted]);
+
+  const syncUi = useCallback((next: BasketMatchState) => {
+    setUi((prev) => {
+      if (
+        prev.phase === next.phase &&
+        prev.mode === next.mode &&
+        prev.round === next.round &&
+        prev.overtime === next.overtime &&
+        prev.currentPlayer === next.currentPlayer &&
+        prev.p0Score === next.players[0].score &&
+        prev.p0Made === next.players[0].made &&
+        prev.p0Gold === next.players[0].goldenActive &&
+        prev.p1Score === next.players[1].score &&
+        prev.p1Made === next.players[1].made &&
+        prev.p1Gold === next.players[1].goldenActive &&
+        prev.spotLabel === next.spot.label &&
+        prev.spotPoints === next.spot.points &&
+        prev.banner === next.banner
+      ) {
+        return prev;
       }
-      setBall(basketStart);
-      setShot(undefined);
-      setAttempts(attempts + 1);
-      if (scored) setScore((value) => value + 1);
-      setMessage(scored ? 'Basket!' : 'Top potaya girmedi. Bir sonraki atış senin.');
-      if (!asked && attempts === 2) { setAsked(true); setQuestion(true); }
+      return snapshotUi(next);
+    });
+  }, []);
+
+  const flushSfxAndCode = useCallback((next: BasketMatchState) => {
+    if (next.sfxQueue.length) {
+      for (const ev of next.sfxQueue) playBasketSfx(ev, mutedRef.current);
+      stateRef.current = { ...next, sfxQueue: [] };
     }
-    raf = requestAnimationFrame(frame);
+    if (next.ball.scored && !scoredLoggedRef.current) {
+      scoredLoggedRef.current = true;
+      const pts = next.lastPoints || next.spot.points;
+      const pName = next.players[next.currentPlayer].name;
+      pushCode(
+        hud.difficulty === 'kolay'
+          ? `skor = skor + ${pts}`
+          : `if isabet: puan = puan + int("${pts}")`,
+        `${pName} ${next.ball.swish ? 'SWISH!' : 'BASKET!'}`,
+      );
+    }
+  }, [pushCode, hud.difficulty]);
+
+  const beginMatch = useCallback((mode: BasketMode) => {
+    rewardedRef.current = false;
+    scoredLoggedRef.current = false;
+    analysis.reset();
+    setAimX(0);
+    setPower(IDEAL_POWER);
+    setCharging(false);
+    const fresh = startBasketMatch(mode);
+    stateRef.current = fresh;
+    resetCode(
+      mode === '2p' ? 'oyuncu = "Turuncu"' : 'tur = 1',
+      mode === '2p' ? '2 Kişilik Düello' : `${hud.meta.label} mod`,
+    );
+    syncUi(fresh);
+  }, [analysis, resetCode, syncUi, hud.meta.label]);
+
+  const fireShot = useCallback((shotAimX: number, shotPower: number) => {
+    if (stateRef.current.phase !== 'aim') return;
+    scoredLoggedRef.current = false;
+    setCharging(false);
+    const pct = Math.round(shotPower * 100);
+    const deg = Math.round(shotAimX * 15);
+    pushCode(
+      hud.difficulty === 'kolay'
+        ? `guc = ${pct}; aci = ${deg}`
+        : `sut_at(guc=int("${pct}"), aci=${deg})`,
+      stateRef.current.players[stateRef.current.currentPlayer].name,
+    );
+    const next = shootBasket(stateRef.current, shotAimX, shotPower);
+    stateRef.current = next;
+    flushSfxAndCode(next);
+    syncUi(next);
+  }, [flushSfxAndCode, hud.difficulty, pushCode, syncUi]);
+
+  // Physics loop (runs during flight and turnEnd)
+  useEffect(() => {
+    if (ui.phase !== 'flight' && ui.phase !== 'turnEnd') return;
+    let last = performance.now();
+    let raf = 0;
+
+    function tick(now: number) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const next = stepBasket3D(stateRef.current, dt);
+      stateRef.current = next;
+      flushSfxAndCode(next);
+      syncUi(next);
+      if (next.phase === 'flight' || next.phase === 'turnEnd') {
+        raf = requestAnimationFrame(tick);
+      }
+    }
+
+    raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [shot, attempts, asked]);
+  }, [ui.phase, flushSfxAndCode, syncUi]);
 
-  const dots = aim ? [0.14, .26, .38, .50, .62].map((time) => basketPosition(aim, time)) : [];
-  const [power, setPower] = useState(2);
-  const powers = [1.46, 1.62, 1.78, 1.94, 2.10];
-  const [direction, setDirection] = useState(2);
-  const angles = [.30, .36, .407, .47, .54];
+  // Hold-to-charge oscillating power meter
+  useEffect(() => {
+    if (!charging || ui.phase !== 'aim') return;
+    const id = setInterval(() => {
+      setPower((prev) => {
+        let next = prev + chargeDirRef.current * 0.026;
+        if (next >= 0.98) {
+          next = 0.98;
+          chargeDirRef.current = -1;
+        } else if (next <= 0.34) {
+          next = 0.34;
+          chargeDirRef.current = 1;
+        }
+        return next;
+      });
+    }, 20);
+    return () => clearInterval(id);
+  }, [charging, ui.phase]);
 
-  return <ArcadeScreen title="Basket Atma" instruction="Topu yukarı sürükleyip bırak. Parmağının yönü ve ne kadar çektiğin atışı değiştirir."
-    accent={accent} scrollEnabled={!aim}>
-    <View style={s.bar}>
-      {scoreLine('Basket', score, accent)}{scoreLine('Atış', attempts + ' / ' + limit, '#eff8f9')}
-    </View>
-    <View testID="basket-court" style={[s.stage, styles.court]} onLayout={({ nativeEvent }) => setSize(nativeEvent.layout)} {...gesture.panHandlers}>
-      <View style={styles.walls} pointerEvents="none" />
-      <View style={styles.floor} pointerEvents="none" />
-      <View style={styles.key} pointerEvents="none" />
-      <View style={styles.line} pointerEvents="none" />
-      <View style={styles.pole} pointerEvents="none" />
-      <View style={styles.backboard} pointerEvents="none"><View style={styles.square} /></View>
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Sprite source={arcadeArt.hoop} size={size.width * .34}
-          at={{ x: basketRim.x, y: basketRim.y + (size.width * .34 * .13) / size.height }} />
-        {dots.map((dot, i) => <View key={i} style={[styles.dot, { left: (dot.x * 100) + '%', top: (dot.y * 100) + '%' }]} />)}
-        <Sprite source={arcadeArt.basketball} size={Math.max(27, size.width * .07)} at={ball} />
-      </View>
-    </View>
-    {!!message && <Copy accessibilityLiveRegion="polite" style={s.text}>{done ? 'Tur bitti. ' + score + ' basket attın.' : message}</Copy>}
-    {done && !question && <GameReviewLink answers={analysis.answers} />}
-    {question ? <CodeBreak question={basketQuestion} accent={accent} record={analysis.record}
-      finish={(correct) => { setBonus(correct); setQuestion(false); if (correct) setMessage('Bir atış daha kazandın!'); }} />
-      : done ? <View style={s.row}><ArcadeButton accent={accent} label="Yeni tur" onPress={() => {
-        analysis.reset(); setAttempts(0); setScore(0); setBonus(false); setAsked(false); setMessage(''); setPower(2); setDirection(2);
-      }} /></View> : <View style={s.row}>
-        <ArcadeButton accent={accent} label={'Yön ' + (direction + 1) + '/5'} disabled={!ready} secondary onPress={() => setDirection((value) => (value + 1) % 5)} />
-        <ArcadeButton accent={accent} label={'Güç ' + (power + 1) + '/5'} disabled={!ready} secondary onPress={() => setPower((value) => (value + 1) % 5)} />
-        <ArcadeButton accent={accent} label="Topu at" disabled={!ready}
-          onPress={() => launch({ x: angles[direction], y: -powers[power] })} />
-      </View>}
-  </ArcadeScreen>;
+  // Keyboard support (Left/Right to aim, Space hold & release to shoot)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || ui.phase !== 'aim') return;
+
+    function onKeyDown(ev: KeyboardEvent) {
+      if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') {
+        ev.preventDefault();
+        setAimX((v) => Math.max(-1, Number((v - 0.14).toFixed(2))));
+      } else if (ev.code === 'ArrowRight' || ev.code === 'KeyD') {
+        ev.preventDefault();
+        setAimX((v) => Math.min(1, Number((v + 0.14).toFixed(2))));
+      } else if (ev.code === 'Space' && !ev.repeat) {
+        ev.preventDefault();
+        chargeDirRef.current = 1;
+        setPower(0.36);
+        setCharging(true);
+      }
+    }
+
+    function onKeyUp(ev: KeyboardEvent) {
+      if (ev.code === 'Space' && charging) {
+        ev.preventDefault();
+        fireShot(aimX, power);
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [ui.phase, charging, aimX, power, fireShot]);
+
+  // Award SQLite points at match end
+  useEffect(() => {
+    if (ui.phase === 'finished' && !rewardedRef.current) {
+      rewardedRef.current = true;
+      const totalPts = ui.mode === '2p' ? Math.max(ui.p0Score, ui.p1Score) * 15 : ui.p0Score * 15;
+      if (totalPts > 0) {
+        void addPoints('basket-atma', Math.min(500, totalPts), '3D Basket Atma');
+      }
+    }
+  }, [ui.phase, ui.mode, ui.p0Score, ui.p1Score, addPoints]);
+
+  const activeName = ui.currentPlayer === 0 ? 'Turuncu' : 'Mavi';
+  const powerPct = Math.round(power * 100);
+  const inSweetSpot = Math.abs(power - IDEAL_POWER) <= 0.08;
+
+  const winnerHeading = ui.mode === '1p'
+    ? `Tur bitti · ${ui.p0Score} Puan!`
+    : ui.p0Score === ui.p1Score
+      ? 'Berabere!'
+      : ui.p0Score > ui.p1Score
+        ? 'Turuncu Kazandı!'
+        : 'Mavi Kazandı!';
+
+  return (
+    <SafeAreaView style={s.page}>
+      <StatusBar style="light" />
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+        <View style={[s.shell, { width }]}>
+          {/* Header */}
+          <View style={s.header}>
+            <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.iconBtn}>
+              <Feather name="arrow-left" size={21} color={theme.ink} />
+            </Action>
+            <View style={s.heading}>
+              <Copy accessibilityRole="header" style={s.title}>Basket Atma</Copy>
+              <Copy style={s.subtitle}>{`${hud.meta.label} · 3B FPS Saha`}</Copy>
+            </View>
+            <Action
+              accessibilityLabel={muted ? 'Sesi aç' : 'Sesi kapat'}
+              onPress={() => setMuted((v) => !v)}
+              style={s.iconBtn}
+            >
+              <Feather name={muted ? 'volume-x' : 'volume-2'} size={20} color={theme.ink} />
+            </Action>
+          </View>
+
+          {/* 1P / 2P Scoreboard */}
+          <View style={s.scoreBar}>
+            {ui.mode === '2p' ? (
+              <>
+                <View style={[s.playerCard, { borderColor: ui.currentPlayer === 0 && ui.phase !== 'ready' ? theme.orange : theme.line }]}>
+                  <View style={s.playerHead}>
+                    <View style={[s.dot, { backgroundColor: theme.orange }]} />
+                    <Copy style={s.playerLabel}>Turuncu</Copy>
+                    {ui.p0Gold && <Copy style={s.goldMini}>2x</Copy>}
+                  </View>
+                  <Copy style={[s.playerScore, { color: theme.orange }]}>{ui.p0Score}</Copy>
+                </View>
+
+                <View style={s.roundCard}>
+                  <Copy style={s.roundText}>
+                    {ui.overtime ? 'Uzatma' : `Tur ${Math.min(ui.round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`}
+                  </Copy>
+                  <Copy style={s.spotText}>{`${ui.spotLabel} (${ui.spotPoints}p)`}</Copy>
+                </View>
+
+                <View style={[s.playerCard, { borderColor: ui.currentPlayer === 1 && ui.phase !== 'ready' ? theme.blue : theme.line }]}>
+                  <View style={s.playerHead}>
+                    <View style={[s.dot, { backgroundColor: theme.blue }]} />
+                    <Copy style={s.playerLabel}>Mavi</Copy>
+                    {ui.p1Gold && <Copy style={s.goldMini}>2x</Copy>}
+                  </View>
+                  <Copy style={[s.playerScore, { color: theme.blue }]}>{ui.p1Score}</Copy>
+                </View>
+              </>
+            ) : (
+              <>
+                <View style={[s.playerCard, { borderColor: theme.orange }]}>
+                  <Copy style={s.playerLabel}>Skor</Copy>
+                  <Copy style={[s.playerScore, { color: theme.orange }]}>{ui.p0Score}</Copy>
+                </View>
+
+                <View style={s.roundCard}>
+                  <Copy style={s.roundText}>{`Tur ${Math.min(ui.round, TOTAL_ROUNDS)} / ${TOTAL_ROUNDS}`}</Copy>
+                  <Copy style={s.spotText}>{`${ui.spotLabel} (${ui.spotPoints}p)`}</Copy>
+                </View>
+
+                <View style={s.playerCard}>
+                  <Copy style={s.playerLabel}>İsabet</Copy>
+                  <Copy style={[s.playerScore, { color: theme.green }]}>{ui.p0Made}</Copy>
+                </View>
+              </>
+            )}
+          </View>
+
+          {/* 3D FPS Court Stage + In-Stage Overlays */}
+          <View testID="basket-court" style={[s.stageWrap, { width, height }]}>
+            <Basket3DCanvas
+              stateRef={stateRef}
+              aimX={aimX}
+              power={power}
+              charging={charging}
+              width={width}
+              height={height}
+              onDragAim={(nextAim, nextPow) => {
+                setAimX(nextAim);
+                setPower(nextPow);
+                setCharging(true);
+              }}
+              onReleaseShot={(shotAim, shotPow) => {
+                setAimX(shotAim);
+                setPower(shotPow);
+                fireShot(shotAim, shotPow);
+              }}
+              onCancelDrag={() => setCharging(false)}
+            />
+
+            {(ui.phase === 'aim' || ui.phase === 'flight' || ui.phase === 'turnEnd') && (
+              <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={compact} />
+            )}
+
+            {ui.phase === 'question' && (
+              <InStageChallengeOverlay
+                question={hud.currentQuestion}
+                mode="boost"
+                heading={`${activeName} · Altın Top Kodu`}
+                rewardText="2x Puan · Altın Top"
+                compact={compact}
+                record={analysis.record}
+                onResolve={(passed) => {
+                  advanceQuestion();
+                  if (passed) {
+                    pushCode('altin_top = True; carpan = int("2")', `${activeName} 2x Altın Top!`);
+                  }
+                  const next = resolveBasketCode(stateRef.current, passed);
+                  stateRef.current = next;
+                  syncUi(next);
+                }}
+              />
+            )}
+
+            {ui.phase === 'ready' && (
+              <View style={s.overlay}>
+                <View style={s.dialog}>
+                  <View style={s.modeBadge}>
+                    <Copy style={s.modeBadgeText}>{`${hud.meta.label} · ${hud.meta.short}`}</Copy>
+                  </View>
+                  <Copy accessibilityRole="header" style={s.dialogTitle}>3B Basket Atma</Copy>
+                  <Copy style={s.dialogBody}>
+                    Birinci şahıs gözünden fileyi hedefle! Ekranda yukarı sürükleyip bırakabilir veya alttaki Şut At tuşunu basılı tutup bırakabilirsin.
+                  </Copy>
+                  <View style={s.dialogActions}>
+                    <Action
+                      accessibilityLabel="2 Kişilik Düello Başlat"
+                      onPress={() => beginMatch('2p')}
+                      style={s.primaryBtn}
+                    >
+                      <Feather name="users" size={17} color={theme.accentInk} />
+                      <Copy style={s.primaryText}>2 Kişilik Düello</Copy>
+                    </Action>
+                    <Action
+                      accessibilityLabel="1 Kişilik Antrenman Başlat"
+                      onPress={() => beginMatch('1p')}
+                      style={s.secondaryBtn}
+                    >
+                      <Feather name="user" size={16} color={theme.ink} />
+                      <Copy style={s.secondaryText}>1 Kişilik Antrenman</Copy>
+                    </Action>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {ui.phase === 'finished' && (
+              <View style={s.overlay}>
+                <View style={s.dialog}>
+                  <Copy accessibilityRole="header" style={s.dialogTitle}>{winnerHeading}</Copy>
+                  <Copy style={s.dialogBody}>
+                    {ui.mode === '2p'
+                      ? `Turuncu: ${ui.p0Score} p (${ui.p0Made} isabet) · Mavi: ${ui.p1Score} p (${ui.p1Made} isabet)`
+                      : `${TOTAL_ROUNDS} turda toplam ${ui.p0Made} isabet ve ${ui.p0Score} puan topladın.`}
+                  </Copy>
+                  <GameReviewLink answers={analysis.answers} />
+                  <View style={s.dialogActions}>
+                    <Action
+                      accessibilityLabel="Rövanş oyna"
+                      onPress={() => beginMatch(ui.mode)}
+                      style={s.primaryBtn}
+                    >
+                      <Feather name="rotate-ccw" size={16} color={theme.accentInk} />
+                      <Copy style={s.primaryText}>Rövanş</Copy>
+                    </Action>
+                    <Action
+                      accessibilityLabel="Mod değiştir"
+                      onPress={() => {
+                        const fresh = newBasketMatch(ui.mode === '2p' ? '1p' : '2p');
+                        stateRef.current = fresh;
+                        syncUi(fresh);
+                      }}
+                      style={s.secondaryBtn}
+                    >
+                      <Copy style={s.secondaryText}>Mod Değiştir</Copy>
+                    </Action>
+                  </View>
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* Compact Shot Controls + Sweet-Spot Power Meter */}
+          <View style={[s.controlsBar, compact && s.controlsBarCompact]}>
+            <View style={s.aimGroup}>
+              <Action
+                accessibilityLabel="Sola nişan al"
+                disabled={ui.phase !== 'aim'}
+                onPress={() => setAimX((v) => Math.max(-1, Number((v - 0.14).toFixed(2))))}
+                style={[s.aimBtn, ui.phase !== 'aim' && s.disabled]}
+              >
+                <Feather name="chevron-left" size={19} color={theme.ink} />
+              </Action>
+              <View style={s.meterBox}>
+                <View style={s.meterTop}>
+                  <Copy style={s.meterLabel}>{`Güç %${powerPct}`}</Copy>
+                  <Copy style={[s.meterHint, inSweetSpot && s.meterIdeal]}>
+                    {inSweetSpot ? 'Tam Kıvam!' : 'Yeşil Bölge: %72'}
+                  </Copy>
+                </View>
+                <View style={s.meterTrack}>
+                  <View style={s.sweetZone} />
+                  <View
+                    style={[
+                      s.meterFill,
+                      {
+                        width: `${Math.min(100, Math.max(4, powerPct))}%`,
+                        backgroundColor: inSweetSpot ? theme.green : theme.accent,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+              <Action
+                accessibilityLabel="Sağa nişan al"
+                disabled={ui.phase !== 'aim'}
+                onPress={() => setAimX((v) => Math.min(1, Number((v + 0.14).toFixed(2))))}
+                style={[s.aimBtn, ui.phase !== 'aim' && s.disabled]}
+              >
+                <Feather name="chevron-right" size={19} color={theme.ink} />
+              </Action>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Şut At"
+              disabled={ui.phase !== 'aim'}
+              onPressIn={() => {
+                if (ui.phase !== 'aim') return;
+                chargeDirRef.current = 1;
+                setPower(0.36);
+                setCharging(true);
+              }}
+              onPressOut={() => {
+                if (ui.phase !== 'aim' || !charging) return;
+                fireShot(aimX, power);
+              }}
+              style={({ pressed }) => [
+                s.shootBtn,
+                ui.phase !== 'aim' && s.disabled,
+                pressed && s.shootBtnPressed,
+              ]}
+            >
+              <Feather name="arrow-up-circle" size={18} color={theme.accentInk} />
+              <Copy style={s.shootBtnText}>
+                {charging ? 'Bırak ve At!' : 'Basılı Tut / Şut At'}
+              </Copy>
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
 
-const styles = StyleSheet.create({
-  court: { aspectRatio: 1.65, minHeight: 238, maxHeight: 430, backgroundColor: '#294b63', ...{ touchAction: 'none' } },
-  walls: { position: 'absolute', top: '17%', left: 0, right: 0, bottom: '38%', borderTopWidth: 2,
-    borderBottomWidth: 4, borderColor: '#6a91a1', backgroundColor: '#345a72' },
-  key: { position: 'absolute', left: '58%', bottom: '-5%', width: '34%', height: '25%',
-    backgroundColor: '#b86a48', borderColor: '#ffc092', borderWidth: 2, borderTopLeftRadius: 48, borderTopRightRadius: 48 },
-  floor: { position: 'absolute', bottom: 0, left: 0, width: '100%', height: '22%', backgroundColor: '#945436', borderTopWidth: 3, borderTopColor: '#e9a071' },
-  line: { position: 'absolute', bottom: '8%', left: '12%', width: '76%', height: '6%', borderBottomWidth: 2, borderColor: '#ffc092' },
-  pole: { position: 'absolute', left: '80%', top: '29%', width: '2%', height: '54%', transform: [{ skewX: '-7deg' }], backgroundColor: '#153145' },
-  backboard: { position: 'absolute', left: '61%', top: '18%', width: '23%', height: '22%',
-    borderWidth: 3, borderColor: '#bad4dc', backgroundColor: '#456c81', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  square: { width: '38%', height: '45%', borderWidth: 2, borderColor: '#dae8e7' },
-  dot: { position: 'absolute', width: 5, height: 5, borderRadius: 3, backgroundColor: '#ffe2be' },
+function snapshotUi(state: BasketMatchState) {
+  return {
+    phase: state.phase,
+    mode: state.mode,
+    round: state.round,
+    overtime: state.overtime,
+    currentPlayer: state.currentPlayer,
+    p0Score: state.players[0].score,
+    p0Made: state.players[0].made,
+    p0Gold: state.players[0].goldenActive,
+    p1Score: state.players[1].score,
+    p1Made: state.players[1].made,
+    p1Gold: state.players[1].goldenActive,
+    spotLabel: state.spot.label,
+    spotPoints: state.spot.points,
+    banner: state.banner,
+  };
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: theme.page },
+  scroll: { flexGrow: 1, paddingHorizontal: 10, paddingVertical: 10, alignItems: 'center' },
+  shell: { gap: 10 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: theme.panel,
+    borderWidth: 1,
+    borderColor: theme.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heading: { flex: 1, minWidth: 0 },
+  title: { color: theme.ink, fontFamily: fonts.black, fontSize: 24, lineHeight: 28 },
+  subtitle: { color: theme.muted, fontSize: 13.5, lineHeight: 18 },
+  scoreBar: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  playerCard: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: theme.panel,
+    borderWidth: 1.5,
+    borderColor: theme.line,
+    borderRadius: 13,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    justifyContent: 'center',
+    gap: 2,
+  },
+  playerHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  playerLabel: { color: theme.muted, fontFamily: fonts.bold, fontSize: 12.5 },
+  goldMini: {
+    backgroundColor: theme.accent,
+    color: theme.accentInk,
+    fontFamily: fonts.black,
+    fontSize: 10,
+    paddingHorizontal: 5,
+    borderRadius: 6,
+  },
+  playerScore: { fontFamily: fonts.black, fontSize: 22, lineHeight: 26, fontVariant: ['tabular-nums'] },
+  roundCard: {
+    backgroundColor: theme.panel,
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 13,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  roundText: { color: theme.ink, fontFamily: fonts.black, fontSize: 13 },
+  spotText: { color: theme.accent, fontFamily: fonts.bold, fontSize: 11.5 },
+  stageWrap: { position: 'relative', maxWidth: '100%' },
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(13, 21, 27, 0.76)',
+    borderRadius: 16,
+    padding: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 15,
+  },
+  dialog: {
+    width: '100%',
+    maxWidth: 440,
+    backgroundColor: theme.panel,
+    borderWidth: 1.5,
+    borderColor: theme.line,
+    borderRadius: 18,
+    padding: 18,
+    gap: 11,
+    alignItems: 'flex-start',
+  },
+  modeBadge: {
+    backgroundColor: theme.pad,
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  modeBadgeText: { color: theme.accent, fontFamily: fonts.extraBold, fontSize: 12 },
+  dialogTitle: { color: theme.ink, fontFamily: fonts.black, fontSize: 22, lineHeight: 26 },
+  dialogBody: { color: theme.muted, fontSize: 14.5, lineHeight: 21 },
+  dialogActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minHeight: 46,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: theme.accent,
+  },
+  primaryText: { color: theme.accentInk, fontFamily: fonts.black, fontSize: 14 },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: theme.pad,
+    borderWidth: 1,
+    borderColor: theme.line,
+  },
+  secondaryText: { color: theme.ink, fontFamily: fonts.bold, fontSize: 14 },
+  controlsBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  controlsBarCompact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
+  aimGroup: {
+    flex: 1,
+    minWidth: 220,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  aimBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: theme.panel,
+    borderWidth: 1.5,
+    borderColor: theme.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  meterBox: {
+    flex: 1,
+    backgroundColor: theme.panel,
+    borderWidth: 1,
+    borderColor: theme.line,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 5,
+  },
+  meterTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  meterLabel: { color: theme.ink, fontFamily: fonts.extraBold, fontSize: 12, fontVariant: ['tabular-nums'] },
+  meterHint: { color: theme.muted, fontFamily: fonts.bold, fontSize: 11 },
+  meterIdeal: { color: theme.green, fontFamily: fonts.black },
+  meterTrack: {
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: '#101B26',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  sweetZone: {
+    position: 'absolute',
+    left: '64%',
+    width: '16%',
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(124, 245, 164, 0.35)',
+  },
+  meterFill: { height: '100%', borderRadius: 999 },
+  shootBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 46,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: theme.accent,
+  },
+  shootBtnPressed: { opacity: 0.9, transform: [{ translateY: 2 }] },
+  shootBtnText: { color: theme.accentInk, fontFamily: fonts.black, fontSize: 14 },
+  disabled: { opacity: 0.42 },
 });

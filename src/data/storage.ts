@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { isLessonId, type LessonId, type LessonProgress } from './lessonIds.ts';
+import type { CodingConcept, SkillLevel } from './questionBank.ts';
 import {
   assertNotRateLimited,
   clearFailedLogins,
@@ -148,6 +149,18 @@ export async function initializeDatabase(database: SQLiteDatabase) {
       points INTEGER NOT NULL CHECK (points > 0 AND points <= 5000),
       reason TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS concept_mastery (
+      owner_key TEXT NOT NULL,
+      concept TEXT NOT NULL,
+      level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 4),
+      streak INTEGER NOT NULL DEFAULT 0,
+      wrong_streak INTEGER NOT NULL DEFAULT 0,
+      correct_count INTEGER NOT NULL DEFAULT 0,
+      wrong_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (owner_key, concept)
     );
   `);
 
@@ -579,4 +592,139 @@ export async function markLessonProgress(database: SQLiteDatabase, lesson: Lesso
   if (state === 'completed') {
     await awardPoints(database, lesson, 150, 'Ders tamamlama');
   }
+}
+
+export type ConceptMastery = {
+  concept: CodingConcept;
+  level: SkillLevel;
+  streak: number;
+  wrong_streak: number;
+  correct_count: number;
+  wrong_count: number;
+};
+
+export type ConceptAttemptResult = ConceptMastery & {
+  leveledUp: boolean;
+  leveledDown: boolean;
+  awardedPoints: number;
+  totalPoints: number;
+};
+
+function clampSkillLevel(raw: number): SkillLevel {
+  if (raw <= 1) return 1;
+  if (raw === 2) return 2;
+  if (raw === 3) return 3;
+  return 4;
+}
+
+export async function readConceptMastery(
+  database: SQLiteDatabase,
+  concept: CodingConcept,
+): Promise<ConceptMastery> {
+  const session = await readSession(database);
+  const ownerKey = ownerKeyFor(session.auth_mode, session.active_user_id);
+  const row = await database.getFirstAsync<{
+    level: number;
+    streak: number;
+    wrong_streak: number;
+    correct_count: number;
+    wrong_count: number;
+  }>(
+    'SELECT level, streak, wrong_streak, correct_count, wrong_count FROM concept_mastery WHERE owner_key = ? AND concept = ?',
+    ownerKey,
+    concept,
+  );
+  if (!row) {
+    return { concept, level: 1, streak: 0, wrong_streak: 0, correct_count: 0, wrong_count: 0 };
+  }
+  return {
+    concept,
+    level: clampSkillLevel(row.level),
+    streak: row.streak,
+    wrong_streak: row.wrong_streak,
+    correct_count: row.correct_count,
+    wrong_count: row.wrong_count,
+  };
+}
+
+export async function recordConceptAttempt(
+  database: SQLiteDatabase,
+  concept: CodingConcept,
+  correct: boolean,
+  pointsIfCorrect: number,
+  reason = 'Kod sorusu',
+): Promise<ConceptAttemptResult> {
+  const session = await readSession(database);
+  const ownerKey = ownerKeyFor(session.auth_mode, session.active_user_id);
+  const current = await readConceptMastery(database, concept);
+
+  let level: SkillLevel = current.level;
+  let streak = current.streak;
+  let wrongStreak = current.wrong_streak;
+  let correctCount = current.correct_count;
+  let wrongCount = current.wrong_count;
+  let leveledUp = false;
+  let leveledDown = false;
+
+  if (correct) {
+    correctCount += 1;
+    wrongStreak = 0;
+    streak += 1;
+    if (streak >= 2 && level < 4) {
+      level = clampSkillLevel(level + 1);
+      streak = 0;
+      leveledUp = true;
+    }
+  } else {
+    wrongCount += 1;
+    streak = 0;
+    wrongStreak += 1;
+    if (wrongStreak >= 2 && level > 1) {
+      level = clampSkillLevel(level - 1);
+      wrongStreak = 0;
+      leveledDown = true;
+    }
+  }
+
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO concept_mastery (owner_key, concept, level, streak, wrong_streak, correct_count, wrong_count, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(owner_key, concept) DO UPDATE SET
+       level = excluded.level,
+       streak = excluded.streak,
+       wrong_streak = excluded.wrong_streak,
+       correct_count = excluded.correct_count,
+       wrong_count = excluded.wrong_count,
+       updated_at = excluded.updated_at`,
+    ownerKey,
+    concept,
+    level,
+    streak,
+    wrongStreak,
+    correctCount,
+    wrongCount,
+    now,
+  );
+
+  let awardedPoints = 0;
+  let totalPoints = session.user_points;
+  if (correct && pointsIfCorrect > 0) {
+    const safePoints = Math.min(5000, Math.max(1, Math.round(pointsIfCorrect)));
+    totalPoints = await awardPoints(database, 'codebuddy-soru', safePoints, reason);
+    awardedPoints = safePoints;
+  }
+
+  return {
+    concept,
+    level,
+    streak,
+    wrong_streak: wrongStreak,
+    correct_count: correctCount,
+    wrong_count: wrongCount,
+    leveledUp,
+    leveledDown,
+    awardedPoints,
+    totalPoints,
+  };
 }

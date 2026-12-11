@@ -6,9 +6,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { RememberLesson, useArcadeLesson } from '../components/LessonIntro';
+import { LiveCodeStrip } from '../components/LiveCodeStrip';
+import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
-import { advanceGolf, courses, golfAim, golfAnswer, golfLesson, golfStart, isFullShot, questions, strike, type Point, type Shot } from '../data/golf';
+import { advanceGolf, courses, golfAim, golfLesson, golfStart, isFullShot, strike, type Point, type Shot } from '../data/golf';
 import { fonts } from '../theme';
 
 const fields = [
@@ -42,6 +45,8 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
   const [result, setResult] = useState('');
   const dragStart = useRef<Point | null>(null);
   const resolvedQuestion = useRef(-1);
+  const hud = useGameCodeHud('tur_donusumu');
+  const { pushCode, resetCode, advanceQuestion } = hud;
   const course = courses[level];
   const boardWidth = Math.max(220, Math.min(window.width - 24, (window.height - 166) * .8, 660));
   const boardHeight = boardWidth * 1.25;
@@ -70,7 +75,12 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
   function launch(shot: Shot, modifier = 1, message = '') {
     setBall((current) => strike(current, shot, modifier));
     setStrokes((current) => current + 1);
-    setLastPower(Math.round(shot.power * modifier * 100));
+    const pct = Math.round(shot.power * modifier * 100);
+    setLastPower(pct);
+    pushCode(
+      hud.difficulty === 'kolay' ? `guc = ${pct}` : `vurus = int("${pct}")`,
+      `Vuruş #${strokes + 1}`,
+    );
     setResult(message);
   }
 
@@ -83,17 +93,12 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
     setQuestionCount(questionCount + 1);
   }
 
-  function resolve(answer?: number) {
+  function resolve(passed?: boolean) {
     if (!challenge || challenge.question === resolvedQuestion.current) return;
     resolvedQuestion.current = challenge.question;
     const timedOut = !!challenge.deadline && Date.now() >= challenge.deadline;
-    const correct = !timedOut && golfAnswer(challenge.question, answer);
-    if (answer !== undefined && !timedOut) {
-      const question = questions[challenge.question % questions.length];
-      const right = question.choices.find((choice) => golfAnswer(challenge.question, choice));
-      analysis.record({ label: question.prompt, correct, caption: `Bu soruda beklenen vuruş gücü ${question.target}. Yüzdeyi 100 üzerinden hesapla.`,
-        attempt: question.before + answer + question.after, code: question.before + right + question.after });
-    }
+    const correct = !timedOut && Boolean(passed);
+    advanceQuestion();
     setChallenge(undefined);
     launch(challenge.shot, correct ? 1.1 : .9, correct ? 'Doğru! Bu vuruş %110 güçle çıktı.'
       : (timedOut ? 'Süre doldu. Bu vuruş %90 güçle çıktı.' : 'Yanlış cevap. Bu vuruş %90 güçle çıktı.'));
@@ -201,6 +206,7 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
 
   function reset(index: number) {
     analysis.reset();
+    resetCode('vurus = 0', courses[index].name);
     if (ball.holed) setBests((previous) => ({ ...previous, [level]: Math.min(strokes, previous[level] ?? Infinity) }));
     setBall(golfStart(courses[index]));
     setLevel(index);
@@ -213,7 +219,6 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
   }
 
   const best = ball.holed ? Math.min(strokes, bests[level] ?? Infinity) : bests[level];
-  const q = challenge && questions[challenge.question % questions.length];
   const bx = ball.x * unit;
   const by = ball.y * unit;
   const ballSize = Math.max(19, unit * .31);
@@ -234,7 +239,7 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
             </Action>
             <View style={styles.head}>
               <Copy accessibilityRole="header" style={styles.title}>Çek Bırak Golf</Copy>
-              <Copy style={styles.subtitle}>{level + 1}/{courses.length} · {course.name}</Copy>
+              <Copy style={styles.subtitle}>{level + 1}/{courses.length} · {hud.meta.label}</Copy>
             </View>
             <Action onPress={() => reset(level)} accessibilityLabel="Sahayı baştan oyna" disabled={!!challenge} style={styles.icon}>
               <Feather name="rotate-ccw" size={20} color={colors.ink} />
@@ -265,23 +270,20 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
               onResponderMove={(event) => nativeDrag(event, 'move')}
               onResponderRelease={(event) => nativeDrag(event, 'end')}
               onResponderTerminate={() => endDrag()} style={[styles.ballTarget, { left: bx - 24, top: by - 24 }]} />}
-            {q && challenge && <View style={styles.eventShade}>
-              <View style={styles.event} accessibilityViewIsModal>
-                <View style={styles.eventHead}>
-                  <Copy accessibilityRole="header" style={styles.eventTitle}>Tam güç!</Copy>
-                  {challenge.deadline && <Copy accessibilityLabel={`${Math.ceil(remaining / 1000)} saniye kaldı`} style={styles.timer}>
-                    {Math.ceil(remaining / 1000)} sn
-                  </Copy>}
-                </View>
-                <Copy style={styles.eventText}>{q.prompt}</Copy>
-                <Copy style={styles.code}>{'guc = 100\n'}{q.before}<Copy style={styles.blank}>___</Copy>{q.after}</Copy>
-                <View style={styles.choices}>
-                  {q.choices.map((value) => <Action key={value} onPress={() => resolve(value)} style={styles.choice}>
-                    <Copy style={styles.choiceText}>{value}</Copy>
-                  </Action>)}
-                </View>
-              </View>
-            </View>}
+            {!challenge && !ball.holed && (
+              <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={boardWidth < 460} />
+            )}
+            {challenge && (
+              <InStageChallengeOverlay
+                question={hud.currentQuestion}
+                mode="boost"
+                heading="Tam Güç Vuruşu"
+                rewardText="%110 Güç Bonusu"
+                compact={boardWidth < 460}
+                record={analysis.record}
+                onResolve={(passed) => resolve(passed)}
+              />
+            )}
             {ball.holed && <View style={styles.eventShade}>
               <View style={styles.event}>
                 <Copy accessibilityRole="header" style={styles.eventTitle}>Top delikte!</Copy>

@@ -7,11 +7,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  advanceRunner, answerEvent, answers, approach, eventDuration, jumpDuration, railWarningDuration, retrySection,
+  advanceRunner, answerEvent, approach, eventDuration, jumpDuration, railWarningDuration, retrySection,
   runnerLesson, sections, startRunner, steer,
 } from '../data/railRunner';
 import { fonts } from '../theme';
+import { InStageChallengeOverlay } from './CodeChallengeCard';
 import { useArcadeLesson, useGameForeground, useReducedLessonMotion } from './LessonIntro';
+import { LiveCodeStrip } from './LiveCodeStrip';
+import { useGameCodeHud } from './useGameCodeHud';
 import { Action, Copy } from './ui';
 import { MenuButton } from './MenuButton';
 
@@ -39,7 +42,6 @@ const control = [
   { move: 'right', label: 'Sağa geç', icon: 'chevron-right' },
 ] as const;
 const palette = { navy: '#101E36', paper: '#FFF5DD', amber: '#FFD177', ice: '#DAECFB', shadow: '#070E1AC9' };
-const operatorLabel = { '>': 'Büyüktür', '>=': 'Büyük veya eşittir', '==': 'Eşittir' } as const;
 
 export default function RailRunner() {
   const learning = useArcadeLesson(runnerLesson, 'Koşuya başla');
@@ -57,6 +59,8 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
   const ticking = playing && state.phase !== 'crash' && state.phase !== 'finish';
   const isEvent = state.phase === 'event' || state.phase === 'feedback';
   const analysis = useGameReview(playing && state.phase === 'event');
+  const hud = useGameCodeHud('donguler_kosullar');
+  const { pushCode, resetCode, advanceQuestion } = hud;
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   function touchStart({ nativeEvent }: GestureResponderEvent) {
@@ -99,11 +103,12 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
         : event.key === 'ArrowUp' || (event.code === 'Space' && event.target === document.body) ? 'jump' : undefined;
       if (!move || event.repeat || (state.phase !== 'run' && state.phase !== 'warning')) return;
       event.preventDefault();
+      pushCode(move === 'jump' ? 'zipla()' : `serit_degistir("${move === 'left' ? 'sol' : 'sag'}")`, 'Ray üzerinde');
       setState((current) => steer(current, move));
     }
     window.addEventListener('keydown', input);
     return () => window.removeEventListener('keydown', input);
-  }, [state.phase, playing]);
+  }, [state.phase, playing, pushCode]);
 
   const { width, height } = field;
   const current = Math.max(0, Math.floor(state.world / 75));
@@ -121,7 +126,7 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
   const position = (lane: number, depth: number) => width / 2 + lane * width * (.07 + .225 * depth);
   const characterGround = isEvent ? .64 : .83;
   const characterX = position(state.lane, isEvent ? .64 : 1);
-  const reset = () => { analysis.reset(); setState(startRunner()); };
+  const reset = () => { analysis.reset(); resetCode('hiz = 5', `${hud.meta.label} parkur`); setState(startRunner()); };
 
   return (
     <View style={styles.page}>
@@ -184,50 +189,48 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
               <MenuButton label="Konuyu hatırla" icon="book-open" onPress={remember} iconOnly />
               {steering && <MenuButton label="Duraklat" icon="pause" onPress={() => setPaused(true)} iconOnly />}
             </View>
-            <Copy testID="rail-section" style={styles.section}>{state.section === 3 ? 'Son düzlük' : `Parkur ${state.section + 1} / 3`}</Copy>
+            <Copy testID="rail-section" style={styles.section}>{`${state.section === 3 ? 'Son düzlük' : `Parkur ${state.section + 1}/3`} · ${hud.meta.label}`}</Copy>
             <View style={styles.score} accessibilityLabel={`${state.score} yıldız`}>
               <Feather name="star" color={palette.amber} size={18} /><Copy style={styles.scoreText}>{state.score}</Copy>
             </View>
           </View>
+          {steering && <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={width < 520} />}
           {steering && <View style={styles.controls} pointerEvents="box-none">
             {state.section === 0 && state.time < 1450 && <Copy style={styles.controlsNote}>
               {Platform.OS === 'web' ? '← → şerit değiştirir, ↑ zıplatır' : 'Şerit değiştir veya yukarı kaydır'}
             </Copy>}
             <View style={styles.controlRow} pointerEvents="box-none">
               {control.map(({ move, icon, label }) => <Action key={move} accessibilityLabel={label} style={styles.control}
-                onPress={() => setState((value) => steer(value, move))}>
+                onPress={() => {
+                  pushCode(move === 'jump' ? 'zipla()' : `serit_degistir("${move === 'left' ? 'sol' : 'sag'}")`, 'Ray üzerinde');
+                  setState((value) => steer(value, move));
+                }}>
                 <Feather name={icon} size={24} color={palette.ice} />
               </Action>)}
             </View>
           </View>}
-          {isEvent && <View style={styles.event} accessibilityViewIsModal>
+          {state.phase === 'event' && (
+            <InStageChallengeOverlay
+              question={hud.currentQuestion}
+              mode="boost"
+              heading="Makas Kodu"
+              rewardText="Güvenli Yol · +3 Yıldız"
+              compact={width < 520}
+              record={analysis.record}
+              onResolve={(passed) => {
+                advanceQuestion();
+                if (passed) pushCode('if hiz >= 5: makasi_ac()', '+3 yıldız!');
+                setState((cur) => answerEvent(cur, passed ? '>=' : '>'));
+              }}
+            />
+          )}
+          {state.phase === 'feedback' && <View style={styles.event} accessibilityViewIsModal>
             <View style={styles.eventHeader}>
               <Copy accessibilityRole="header" style={styles.eventTitle}>Makası aç!</Copy>
-              {state.phase === 'event' && <Copy style={styles.timer} accessibilityLabel={`${seconds} saniye kaldı`}>{seconds} sn</Copy>}
             </View>
-            {state.phase === 'event' && <>
-              <View style={styles.timerTrack}><View style={[styles.timerFill, { width: `${clock * 100}%` }]} /></View>
-              <Copy style={styles.eventText}>Hız en az 5 olunca makas açılsın.</Copy>
-            </>}
-            <Copy style={styles.python}>{'if hiz '}<Copy style={styles.blank}>{state.answer ?? '___'}</Copy>{' 5:\n    makasi_ac()'}</Copy>
-            {state.phase === 'event' ? (
-              <View style={styles.options}>
-                {answers.map((answer) => <Action key={answer} accessibilityLabel={operatorLabel[answer]}
-                  onPress={() => {
-                    const next = answerEvent(state, answer);
-                    if (next === state) return;
-                    analysis.record({ label: 'Makas ne zaman açılır?', correct: !!next.passed,
-                      caption: 'Hız en az 5 olmalı. Tam 5 de sayılır, bu yüzden >= kullanılır.',
-                      attempt: `if hiz ${answer} 5:\n    makasi_ac()`, code: 'if hiz >= 5:\n    makasi_ac()' });
-                    setState(next);
-                  }} style={styles.option}>
-                  <Copy style={styles.optionText}>{answer}</Copy>
-                </Action>)}
-              </View>
-            ) : <Copy accessibilityLiveRegion="polite" style={styles.eventText}>
-              {state.passed ? 'Makas açıldı. 3 yıldız kazandın!' : state.answer === '>' ? '5 de sayılır. Güvenli yoldan devam.'
-                : state.answer === '==' ? '5’ten büyük hızlar da sayılır. Güvenli yoldan devam.' : 'Süre doldu. Güvenli yoldan devam!'}
-            </Copy>}
+            <Copy accessibilityLiveRegion="polite" style={styles.eventText}>
+              {state.passed ? 'Makas açıldı. 3 yıldız kazandın!' : 'Güvenli yoldan devam!'}
+            </Copy>
           </View>}
           {(state.phase === 'crash' || state.phase === 'finish') && <View style={styles.event}>
             <Copy accessibilityRole="header" style={styles.eventTitle}>{state.phase === 'finish' ? 'Finiş!' : 'Engelle karşılaştın'}</Copy>

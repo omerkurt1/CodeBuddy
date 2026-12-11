@@ -18,8 +18,14 @@ export type Move = 'punch' | 'kick' | 'dash' | 'slash';
 export type FightReward = 'health' | 'power' | 'sword';
 type Direction = -1 | 0 | 1;
 type Strike = { kind: Move; at: number; hit: boolean; variation: number };
-type Bot = { id: number; x: number; side: -1 | 1; health: number; windup: number; wait: number; hurt: number; fallen: number; recoil: { at: number; from: number; to: number; lift: number } | null };
-type Burst = { x: number; at: number; gold: boolean };
+export const botProfiles = {
+  brawler: { range: 39, windup: .47, recovery: .70, speed: 117, strikes: 2 },
+  guard: { range: 41, windup: .67, recovery: .92, speed: 95, strikes: 1 },
+  swordsman: { range: 64, windup: .80, recovery: .96, speed: 108, strikes: 2 },
+} as const;
+type BotKind = keyof typeof botProfiles;
+type Bot = { id: number; kind: BotKind; combo: number; x: number; side: -1 | 1; health: number; windup: number; wait: number; hurt: number; fallen: number; recoil: { at: number; from: number; to: number; lift: number } | null };
+type Burst = { x: number; at: number; gold: boolean; blocked?: boolean };
 export type FightAnswer = { chapter: number; wave: number; choice: string; correct: boolean; elapsedMs: number };
 export type Fight = {
   phase: 'ready' | 'round' | 'fight' | 'question' | 'reward' | 'chapter' | 'won' | 'lost';
@@ -130,7 +136,9 @@ export function advanceFight(state: Fight, dt: number, direction: Direction, inp
     const lastSpawn = game.wave === 1 ? .15 : .68 + game.spawned * (game.wave === 2 ? 1.45 : 1.03);
     if (game.time >= lastSpawn) {
       const side = (game.spawned + game.seed + game.wave) % 2 === 0 ? -1 : 1;
-      game.bots.push({ id: game.spawned, side, x: side === 1 ? -entryDistance : arenaWidth + entryDistance, health: game.wave >= 2 && game.spawned % 3 === 1 ? 3 : 2,
+      const kind = game.chapter === 0 || game.wave > 1 && game.spawned % 3 === 2 ? 'brawler'
+        : game.chapter === 1 || game.wave > 1 && game.spawned % 3 === 1 ? 'guard' : 'swordsman';
+      game.bots.push({ id: game.spawned, kind, combo: 0, side, x: side === 1 ? -entryDistance : arenaWidth + entryDistance, health: game.wave >= 2 && game.spawned % 3 === 1 ? 3 : 2,
         windup: 0, wait: 0, hurt: 0, fallen: 0, recoil: null });
       game.spawned++;
     }
@@ -176,18 +184,25 @@ export function advanceFight(state: Fight, dt: number, direction: Direction, inp
       .sort((a, b) => Math.abs(a.x - game.x) - Math.abs(b.x - game.x))[0];
     if (target) {
       const gold = game.aura;
-      target.health = gold ? 0 : Math.max(0, target.health - damage);
-      const sideKick = strike.kind === 'kick' && strike.variation === 1;
-      const lift = sideKick ? .12 : strike.kind === 'kick' || strike.kind === 'slash' ? .21 : 0;
-      target.hurt = lift ? .39 : .29;
-      target.wait = lift ? .55 : .45;
-      target.windup = 0;
-      target.recoil = { at: game.clock, from: target.x,
-        to: clamp(target.x + game.facing * (sideKick ? 77 : push)), lift };
-      if (target.health === 0) { target.fallen = game.clock; game.defeated++; }
-      game.aura = false;
-      game.burst = { x: target.x, at: game.clock, gold: gold || strike.kind === 'slash' };
-      game.freeze = gold ? .10 : .055;
+      const blocked = target.kind === 'guard' && !gold && strike.kind === 'punch' && !target.hurt && !target.wait;
+      if (blocked) {
+        game.burst = { x: target.x, at: game.clock, gold: false, blocked: true };
+        game.freeze = .04;
+      } else {
+        target.health = gold ? 0 : Math.max(0, target.health - damage);
+        const sideKick = strike.kind === 'kick' && strike.variation === 1;
+        const lift = sideKick ? .12 : strike.kind === 'kick' || strike.kind === 'slash' ? .21 : 0;
+        target.hurt = lift ? .39 : .29;
+        target.wait = lift ? .55 : .45;
+        target.windup = 0;
+        target.combo = 0;
+        target.recoil = { at: game.clock, from: target.x,
+          to: clamp(target.x + game.facing * (sideKick ? 77 : push)), lift };
+        if (target.health === 0) { target.fallen = game.clock; game.defeated++; }
+        game.aura = false;
+        game.burst = { x: target.x, at: game.clock, gold: gold || strike.kind === 'slash' };
+        game.freeze = gold ? .10 : .055;
+      }
     }
   }
   for (const bot of game.bots) {
@@ -208,25 +223,30 @@ export function advanceFight(state: Fight, dt: number, direction: Direction, inp
     const gap = game.x - bot.x;
     if (bot.hurt) continue;
     bot.recoil = null;
+    const profile = botProfiles[bot.kind ?? 'brawler'];
     if (bot.windup > 0) {
       bot.windup = Math.max(0, bot.windup - dt);
       if (!bot.windup) {
-        bot.wait = .66;
-        if (!dash && !game.hurt && Math.abs(gap) < 44 && gap * bot.side >= -4) {
+        if (!dash && !game.hurt && Math.abs(gap) <= profile.range && gap * bot.side >= -4) {
           game.health--;
           game.hurt = 1;
           game.x = clamp(game.x + bot.side * 24);
           game.burst = { x: game.x, at: game.clock, gold: false };
         }
+        const remaining = Math.max(0, bot.combo - 1);
+        bot.combo = remaining;
+        if (remaining && Math.abs(gap) <= profile.range + 12) bot.windup = .33;
+        else bot.wait = profile.recovery;
       }
     } else {
       bot.side = gap < 0 ? -1 : 1;
-      if (Math.abs(gap) > 34) {
+      if (Math.abs(gap) > profile.range - 5) {
         const ahead = game.bots.some((other) => other !== bot && other.health > 0 &&
           (other.x - bot.x) * bot.side > 0 && (other.x - bot.x) * bot.side < 24 && Math.abs(other.x - game.x) < Math.abs(gap));
-        if (!ahead) bot.x = clamp(bot.x + bot.side * (117 + game.wave * 15 + game.chapter * 8) * dt);
+        if (!ahead) bot.x = clamp(bot.x + bot.side * (profile.speed + game.wave * 15) * dt);
       } else if (!bot.wait) {
-        bot.windup = game.wave === 1 ? .53 : .42;
+        bot.windup = profile.windup;
+        bot.combo = profile.strikes;
       }
     }
   }

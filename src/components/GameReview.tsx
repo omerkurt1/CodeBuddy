@@ -9,7 +9,7 @@ import { Copy } from './ui';
 import { MenuButton } from './MenuButton';
 import { BuddySprite } from './BuddySprite';
 
-type AnswerInput = { label: string; correct: boolean; caption?: string; code?: string; attempt?: string };
+type AnswerInput = { label: string; correct: boolean; caption?: string; code?: string; attempt?: string; skipPoints?: boolean };
 export type GameAnswer = AnswerInput & { elapsedMs: number };
 export type RecordAnswer = (answer: AnswerInput) => void;
 
@@ -41,7 +41,7 @@ export function useGameReview(enabled: boolean, task?: string | number) {
     const elapsedMs = elapsed + (from === null ? 0 : performance.now() - from);
     resetClock();
     setAnswers((previous) => [...previous, { ...answer, elapsedMs }]);
-    if (answer.correct) {
+    if (answer.correct && !answer.skipPoints) {
       void addPoints('codebuddy-soru', 25, answer.label);
     }
   }

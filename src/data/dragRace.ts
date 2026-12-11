@@ -22,34 +22,42 @@ export const dragLesson = {
     'Yeni hız 95 olur. Pistte de o anki hızın 15 km/sa artacak.',
   ],
 };
-const questions = [
-  { prefix: 'hiz = hiz ', suffix: ' nitro', choices: ['-', '+', '*'] },
-  { prefix: 'hiz = ', suffix: ' + nitro', choices: ['hiz', '0', 'nitro'] },
-  { prefix: 'hiz = hiz + ', suffix: '', choices: ['hiz', '0', 'nitro'] },
-] as const;
-export const dragQuestion = (round: number) => questions[round % questions.length];
+const correctLine = 'hiz = hiz + nitro';
+const choices = [correctLine, 'hiz = nitro', 'hiz = hiz - nitro'] as const;
+
+export function dragQuestion(round: number, currentSpeed: number) {
+  const speed = Math.round(currentSpeed);
+  return {
+    speed, target: speed + nitroGain,
+    choices: choices.map((_, index) => choices[(index + 2 - round % choices.length) % choices.length]),
+  };
+}
+
+export type Transmission = 'manual' | 'automatic';
 
 export type Race = {
   phase: 'ready' | 'countdown' | 'race' | 'question' | 'finish';
   elapsed: number; x: number; sceneX: number; rivalX: number; speed: number; rivalSpeed: number;
-  gear: number; cooldown: number; nitro: number; questionTime: number; warning?: number; asked: boolean;
+  transmission: Transmission; revs: number; gear: number; cooldown: number; nitro: number; questionTime: number; warning?: number; asked: boolean;
   message: string; messageTime: number; phaseTime: number; rivalFinish?: number; won?: boolean;
 };
 
-export const newRace = (): Race => ({
+export const newRace = (transmission: Transmission = 'manual'): Race => ({
   phase: 'ready', elapsed: 0, x: 0, sceneX: 0, rivalX: 0, speed: 0, rivalSpeed: 0, gear: 1,
-  cooldown: 0, nitro: 0, questionTime: answerSeconds, asked: false, message: '', messageTime: 0, phaseTime: 0,
+  transmission, revs: 1100, cooldown: 0, nitro: 0, questionTime: answerSeconds, asked: false, message: '', messageTime: 0, phaseTime: 0,
 });
 export const startRace = (race: Race): Race => race.phase === 'ready' ? { ...race, phase: 'countdown', phaseTime: 2.4 } : race;
 
-export function rpm(race: Race, throttle = false) {
+export const rpm = (race: Race) => Math.round(race.revs);
+
+function targetRpm(race: Race, throttle: boolean) {
   const floor = throttle ? 1800 : 1100;
   return Math.min(8000, Math.round(floor + (race.speed / maxByGear[race.gear - 1]) * (8000 - floor)));
 }
 
 export function shift(race: Race, delta: -1 | 1, throttle: boolean): Race {
   if (race.phase !== 'race' || race.cooldown > 0 || race.gear + delta < 1 || race.gear + delta > 5) return race;
-  const revs = rpm(race, throttle);
+  const revs = targetRpm(race, throttle);
   const clean = revs >= 5700 && revs <= 7300;
   const gear = race.gear + delta;
   return {
@@ -61,15 +69,15 @@ export function shift(race: Race, delta: -1 | 1, throttle: boolean): Race {
 
 export function answerDrag(race: Race, round: number, choice?: string, skipped = false): Race {
   if (race.phase !== 'question') return race;
-  const q = dragQuestion(round);
+  const q = dragQuestion(round, race.speed);
   const speed = Math.round(race.speed);
   const correct = choice !== undefined && q.choices.some((option) => option === choice) && [speed, 80, 140].every((hiz) => {
-    const result = runLessonPython(`${q.prefix}${choice}${q.suffix}\nprint(hiz)`, { hiz, nitro: nitroGain }, 'print');
+    const result = runLessonPython(`${choice}\nprint(hiz)`, { hiz, nitro: nitroGain }, 'print');
     return result.status === 'ran' && result.outputs[0]?.value === hiz + nitroGain;
   });
   return {
     ...race, phase: 'race', speed: race.speed + (correct ? nitroGain : 0), nitro: correct ? nitroSeconds : 0,
-    message: correct ? 'NİTRO  +15 km/sa' : choice ? 'Hızı artırmak için hiz + nitro gerekir.' : skipped ? 'Soruyu geçtin. Yarış devam ediyor.' : 'Süre doldu. Yarış devam ediyor.',
+    message: correct ? `NİTRO  ${q.speed} + ${nitroGain} = ${q.target} km/sa` : choice ? 'Yeni değeri hiz değişkenine yazmak için hiz = hiz + nitro kullan.' : skipped ? 'Soruyu geçtin. Yarış devam ediyor.' : 'Süre doldu. Yarış devam ediyor.',
     messageTime: 1.45,
   };
 }
@@ -85,6 +93,9 @@ export function advanceDrag(race: Race, seconds: number, throttle: boolean, roun
   }
   if (race.phase !== 'race') return race;
 
+  if (race.transmission === 'automatic' && throttle && race.gear < 5 && targetRpm(race, throttle) >= 7150) {
+    race = shift(race, 1, throttle);
+  }
   const maxSpeed = maxByGear[race.gear - 1];
   const acceleration = !throttle ? -9 : race.cooldown > 0 ? -3.4
     : race.speed > maxSpeed ? -2.6
@@ -98,7 +109,9 @@ export function advanceDrag(race: Race, seconds: number, throttle: boolean, roun
     ? race.elapsed + seconds * (distance - race.rivalX) / (rivalX - race.rivalX)
     : undefined);
   const next = {
-    ...race, speed, rivalSpeed, x, sceneX: race.sceneX + x - race.x, rivalX: Math.min(distance, rivalX), rivalFinish, elapsed: race.elapsed + seconds,
+    ...race, speed,
+    revs: race.revs + (targetRpm({ ...race, speed }, throttle) - race.revs) * (1 - Math.exp(-seconds / .14)),
+    rivalSpeed, x, sceneX: race.sceneX + x - race.x, rivalX: Math.min(distance, rivalX), rivalFinish, elapsed: race.elapsed + seconds,
     cooldown: Math.max(0, race.cooldown - seconds), nitro: Math.max(0, race.nitro - seconds), messageTime: Math.max(0, race.messageTime - seconds),
   };
   if (!race.asked && x >= distance / 2) return { ...next, warning: questionWarningSeconds, asked: true };

@@ -16,7 +16,6 @@ import {
   readClassLeaderboard,
   readSession,
   registerMember,
-  saveLastGame,
   saveWelcome,
 } from '../src/data/storage.ts';
 
@@ -42,8 +41,7 @@ test('SQLite gizlilik odakli PBKDF2 hesap kaydi, misafir aktarimi ve hiz siniri 
 
     await saveWelcome(database, true);
     await enterGuest(database);
-    await saveLastGame(database, 'kiyi-pusulasi');
-    await markDemoCompleted(database, 'kiyi-pusulasi');
+    await markDemoCompleted(database, 'sera-nobeti');
     await markLessonProgress(database, 'yem-sayaci', 'seen');
     await markLessonProgress(database, 'yem-sayaci', 'completed');
     await awardPoints(database, 'mahalle-kargo', 150, 'Drift turu');
@@ -62,7 +60,7 @@ test('SQLite gizlilik odakli PBKDF2 hesap kaydi, misafir aktarimi ve hiz siniri 
     assert.equal(memberSession.user_name, 'Deniz_5A');
     assert.equal(memberSession.user_email, null);
     assert.equal(memberSession.user_points, 400);
-    assert.deepEqual(memberSession.completed_game_ids, ['kiyi-pusulasi']);
+    assert.deepEqual(memberSession.completed_game_ids, ['sera-nobeti']);
     assert.deepEqual(memberSession.completed_lesson_ids, ['yem-sayaci']);
 
     const dbUser = await database.getFirstAsync(
@@ -77,7 +75,7 @@ test('SQLite gizlilik odakli PBKDF2 hesap kaydi, misafir aktarimi ve hiz siniri 
     await assert.rejects(registerMember(database, 'deniz_5a', 'baska123'));
 
     // Gecersiz oyun kimligi reddedilir.
-    await assert.rejects(saveLastGame(database, "bilinmeyen'; DROP TABLE preferences; --"));
+    await assert.rejects(markDemoCompleted(database, "bilinmeyen'; DROP TABLE preferences; --"));
 
     await logoutSession(database);
     const loggedOut = await readSession(database);

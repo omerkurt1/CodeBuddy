@@ -4,24 +4,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, Modal, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BuddySprite } from '../components/BuddySprite';
-import { GameTile, tileWidth } from '../components/GameTile';
+import { GameTile } from '../components/GameTile';
 import { useReducedLessonMotion } from '../components/LessonIntro';
 import { LessonTrack } from '../components/LessonTrack';
 import { Action, Copy, ErrorMessage, Wordmark } from '../components/ui';
-import {
-  findGame,
-  games,
-  type DifficultyLevel,
-  type ProgrammingLanguage,
-} from '../data/games';
 import { lessonIds, type LessonId } from '../data/lessonIds';
 import { lessons } from '../data/lessons';
 import {
   DANCE_GAME_ID,
   FARM_GAME_ID,
-  LAUNCH_GAME_ID,
-  PIZZA_GAME_ID,
-  SUSHI_GAME_ID,
   TREASURE_GAME_ID,
   type ClassLeaderboard,
   type ConceptMastery,
@@ -29,9 +20,6 @@ import {
 import { CONCEPT_LABELS, difficultyMeta, levelMeta, type GameDifficulty } from '../data/questionBank';
 import { useSession } from '../SessionProvider';
 import { colors, fonts } from '../theme';
-
-const LANGUAGES: ('Tümü' | ProgrammingLanguage)[] = ['Tümü', 'Python', 'JavaScript', 'C'];
-const DIFFICULTIES: ('Hepsi' | DifficultyLevel)[] = ['Hepsi', 'Kolay', 'Orta', 'Zor'];
 
 const p = {
   ground: '#FFFFFF',
@@ -56,7 +44,7 @@ const p = {
   shadowOpacity: 0.45,
 } as const;
 
-type StoreTab = 'vitrin' | 'rota' | 'arsiv' | 'siralama';
+type StoreTab = 'vitrin' | 'rota' | 'siralama';
 
 const DIFFICULTY_GAMES = new Set<GalleryRoute>([
   '/mahalle-kargo',
@@ -86,9 +74,7 @@ const gallery = [
   ['/iki-kisilik-dart', 'İki Kişilik Dart', 'İki Kişilik Dart oyna', 'Python · Toplama', require('../../assets/arcade/dartboard.webp'), 'peach', true],
   ['/basket-atma', 'Basket Atma', 'Basket Atma oyna', 'Python · Tür dönüşümü', require('../../assets/arcade/basketball.webp'), 'butter', true],
   ['/hazine-avcisi', 'Hazine Avcısı', 'Hazine Avcısı’nı oyna', 'Python · print() ve değişkenler', require('../../assets/arcade/chest.webp'), 'butter', true],
-  ['/kod-mutfagi', 'Kod Mutfağı', 'Kod Mutfağı’nı oyna', 'Python · Fonksiyonlar ve döngüler', require('../../assets/kitchen/pizza-4.webp'), 'peach'],
   ['/dans-kombosu', 'Dans Kombosu', 'Dans Kombosu’nu oyna', 'Koreografi', require('../../assets/dance/xbot-cover.webp'), 'sky'],
-  ['/kalkis-izni', 'Kalkış İzni', 'Kalkış İzni’ni oyna', 'Python · Koşullar', require('../../assets/launch/cover.webp'), 'sky'],
   ['/hayvan-ciftligi', 'Hayvan Çiftliği', 'Hayvan Çiftliği’ni oyna', 'Python · Fonksiyon çağrıları', require('../../assets/farm/cover.webp'), 'mint'],
 ] as const;
 
@@ -102,7 +88,7 @@ const shelves: { id: string; title: string; subtitle: string; routes: readonly G
     id: 'build',
     title: 'İnşa Et ve Tasarla',
     subtitle: 'Karakter, mahalle, sera ve oda kurarak kodla.',
-    routes: ['/stil-atolyesi', '/mahalle-kargo', '/sera-nobeti', '/oda-atolyesi', '/kod-mutfagi'],
+    routes: ['/stil-atolyesi', '/mahalle-kargo', '/sera-nobeti', '/oda-atolyesi'],
   },
   {
     id: 'speed',
@@ -114,13 +100,12 @@ const shelves: { id: string; title: string; subtitle: string; routes: readonly G
     id: 'arcade',
     title: 'Arcade ve Macera',
     subtitle: 'Kısa bulmacalar, spor ve klasik macera oyunları.',
-    routes: ['/hazine-avcisi', '/cek-birak-golf', '/kalkis-izni', '/hayvan-ciftligi', '/dans-kombosu', '/iki-kisilik-dart', '/basket-atma'],
+    routes: ['/hazine-avcisi', '/cek-birak-golf', '/hayvan-ciftligi', '/dans-kombosu', '/iki-kisilik-dart', '/basket-atma'],
   },
 ];
 
 function openLesson(id: LessonId) {
   if (id === 'ilk-kod') router.push({ pathname: '/hazine-avcisi', params: { lesson: id } });
-  else if (id === 'kalkis-kosulu') router.push({ pathname: '/kalkis-izni', params: { lesson: id } });
   else if (id === 'dans-dongusu') router.push({ pathname: '/dans-kombosu', params: { lesson: id } });
   else router.push({ pathname: '/python-dersi/[id]', params: { id } });
 }
@@ -132,8 +117,6 @@ export default function LibraryScreen() {
   const [tabOverride, setTab] = useState<StoreTab | null>(null);
   const tab: StoreTab = tabOverride ?? (sekme === 'siralama' ? 'siralama' : 'vitrin');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [languageFilter, setLanguageFilter] = useState<'Tümü' | ProgrammingLanguage>('Tümü');
-  const [difficultyFilter, setDifficultyFilter] = useState<'Hepsi' | DifficultyLevel>('Hepsi');
   const [pendingGame, setPendingGame] = useState<{ route: GalleryRoute; title: string } | null>(null);
   const [leaderboard, setLeaderboard] = useState<ClassLeaderboard | null>(null);
   const [masteryList, setMasteryList] = useState<ConceptMastery[]>([]);
@@ -174,12 +157,8 @@ export default function LibraryScreen() {
   };
 
   const treasureCompleted = session.completed_game_ids.includes(TREASURE_GAME_ID);
-  const launchCompleted = session.completed_game_ids.includes(LAUNCH_GAME_ID);
   const farmCompleted = session.completed_game_ids.includes(FARM_GAME_ID);
   const danceCompleted = session.completed_game_ids.includes(DANCE_GAME_ID);
-  const kitchenCompleted = [PIZZA_GAME_ID, SUSHI_GAME_ID]
-    .filter((id) => session.completed_game_ids.includes(id)).length;
-  const lastGame = findGame(session.last_game_id ?? undefined);
   const doneLessons = session.completed_lesson_ids;
   const nextLesson = lessonIds.find((id) => !doneLessons.includes(id));
   const lessonRatio = Math.min(1, doneLessons.length / lessonIds.length);
@@ -187,8 +166,7 @@ export default function LibraryScreen() {
   const shelfCardWidth = width >= 900 ? 228 : 186;
 
   const completion: Partial<Record<GalleryRoute, boolean>> = {
-    '/hazine-avcisi': treasureCompleted, '/dans-kombosu': danceCompleted, '/kalkis-izni': launchCompleted,
-    '/hayvan-ciftligi': farmCompleted, '/kod-mutfagi': kitchenCompleted === 2,
+    '/hazine-avcisi': treasureCompleted, '/dans-kombosu': danceCompleted, '/hayvan-ciftligi': farmCompleted,
   };
   const isRouteCompleted = (route: GalleryRoute) =>
     completion[route] ?? session.completed_game_ids.includes(route.slice(1));
@@ -196,21 +174,12 @@ export default function LibraryScreen() {
   const totalCorrect = masteryList.reduce((sum, item) => sum + item.correct_count, 0);
   const totalAttempts = masteryList.reduce((sum, item) => sum + item.correct_count + item.wrong_count, 0);
 
-  const filteredGames = games.filter((game) => {
-    const langOk = languageFilter === 'Tümü' || game.language === languageFilter;
-    const diffOk = difficultyFilter === 'Hepsi' || game.difficulty === difficultyFilter;
-    return langOk && diffOk;
-  });
-
-  const heroPrimaryLabel = lastGame
-    ? `Devam et: ${lastGame.title}`
-    : nextLesson
-      ? `Sıradaki ders: ${lessons[nextLesson].title}`
-      : 'Hazine Avcısı’nı oyna';
+  const heroPrimaryLabel = nextLesson
+    ? `Sıradaki ders: ${lessons[nextLesson].title}`
+    : 'Hazine Avcısı’nı oyna';
 
   function handleHeroPlay() {
-    if (lastGame) router.push({ pathname: '/oyun/[id]', params: { id: lastGame.id } });
-    else if (nextLesson) openLesson(nextLesson);
+    if (nextLesson) openLesson(nextLesson);
     else router.push('/hazine-avcisi');
   }
 
@@ -294,7 +263,6 @@ export default function LibraryScreen() {
               {([
                 ['vitrin', 'Vitrin', String(gallery.length)],
                 ['rota', 'Öğrenme Rotası', String(lessonIds.length)],
-                ['arsiv', 'Tüm Arşiv', String(games.length)],
                 ['siralama', 'Sıralama', session.class_code ?? '—'],
               ] as const).map(([id, label, count]) => {
                 const active = tab === id;
@@ -395,16 +363,16 @@ export default function LibraryScreen() {
                     <Copy style={[styles.modelTitle, { color: p.cardInk }]}>Kodla Yönet (Doğrudan Programlama)</Copy>
                   </View>
                   <Copy style={[styles.modelBody, { color: p.cardMuted }]}>
-                    Kalkış İzni, Kod Mutfağı ve Hayvan Çiftliği oyunlarında yazdığın Python kodu sahneyi doğrudan yönetir.
+                    Hayvan Çiftliği ve Dans Kombosu oyunlarında yazdığın Python kodu sahneyi doğrudan yönetir.
                   </Copy>
                   <Action
-                    accessibilityLabel="Kalkış İzni’ni dene"
+                    accessibilityLabel="Hayvan Çiftliği’ni dene"
                     focusColor={p.focus}
-                    onPress={() => router.push('/kalkis-izni')}
+                    onPress={() => router.push('/hayvan-ciftligi')}
                     style={[styles.modelBtn, { backgroundColor: p.secondaryBtn, borderColor: p.line, borderBottomColor: p.depth }]}
                     pressedStyle={styles.chipPressed}
                   >
-                    <Copy style={[styles.modelBtnText, { color: p.cardInk }]}>Kalkış İzni’ni dene</Copy>
+                    <Copy style={[styles.modelBtnText, { color: p.cardInk }]}>Hayvan Çiftliği’ni dene</Copy>
                     <Feather name="arrow-right" size={14} color={p.accentInk} />
                   </Action>
                 </View>
@@ -562,129 +530,6 @@ export default function LibraryScreen() {
             </View>
           )}
 
-          {tab === 'arsiv' && (
-            <View style={styles.tabPanel}>
-              <View style={styles.shelfHead}>
-                <View style={styles.shelfTitles}>
-                  <Copy accessibilityRole="header" style={[styles.sectionTitle, { color: p.groundInk }]}>
-                    Tüm Kodlama Demoları
-                  </Copy>
-                  <Copy style={[styles.shelfSubtitle, { color: p.groundMuted }]}>
-                    Python, JavaScript ve C için başlangıç dil önizlemeleri (JS ve C oyunları Faz 2 yol haritasında).
-                  </Copy>
-                </View>
-                <Copy style={[styles.sectionMeta, { color: p.accent }]}>{filteredGames.length} örnek</Copy>
-              </View>
-
-              <View style={styles.filtersBlock}>
-                <View style={styles.filterGroup}>
-                  <Copy style={[styles.filterGroupLabel, { color: p.groundInk }]}>Dil</Copy>
-                  <View style={styles.chipsRow}>
-                    {LANGUAGES.map((lang) => {
-                      const active = languageFilter === lang;
-                      return (
-                        <Action
-                          key={lang}
-                          accessibilityLabel={`Dil filtresi: ${lang}`}
-                          onPress={() => setLanguageFilter(lang)}
-                          focusColor={p.focus}
-                          style={[
-                            styles.chip,
-                            {
-                              backgroundColor: active ? p.accent : p.card,
-                              borderColor: active ? p.accent : p.line,
-                              borderBottomColor: active ? p.accentDepth : p.depth,
-                            },
-                          ]}
-                          pressedStyle={styles.chipPressed}
-                        >
-                          <Copy style={[styles.chipLabel, { color: active ? p.onAccent : p.cardInk }]}>{lang}</Copy>
-                        </Action>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                <View style={styles.filterGroup}>
-                  <Copy style={[styles.filterGroupLabel, { color: p.groundInk }]}>Kolaylık</Copy>
-                  <View style={styles.chipsRow}>
-                    {DIFFICULTIES.map((diff) => {
-                      const active = difficultyFilter === diff;
-                      return (
-                        <Action
-                          key={diff}
-                          accessibilityLabel={`Zorluk filtresi: ${diff}`}
-                          onPress={() => setDifficultyFilter(diff)}
-                          focusColor={p.focus}
-                          style={[
-                            styles.chip,
-                            {
-                              backgroundColor: active ? p.accent : p.card,
-                              borderColor: active ? p.accent : p.line,
-                              borderBottomColor: active ? p.accentDepth : p.depth,
-                            },
-                          ]}
-                          pressedStyle={styles.chipPressed}
-                        >
-                          <Copy style={[styles.chipLabel, { color: active ? p.onAccent : p.cardInk }]}>{diff}</Copy>
-                        </Action>
-                      );
-                    })}
-                  </View>
-                </View>
-              </View>
-
-              {lastGame && (
-                <Action
-                  accessibilityLabel={`Son baktığın oyun ${lastGame.title}, devam et`}
-                  onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: lastGame.id } })}
-                  focusColor={p.focus}
-                  style={[styles.recent, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
-                  pressedStyle={styles.chipPressed}
-                >
-                  <Feather name="clock" size={16} color={p.cardMuted} />
-                  <Copy style={[styles.recentText, { color: p.cardMuted }]}>
-                    Son baktığın demo: <Copy style={[styles.recentTitle, { color: p.cardInk }]}>{lastGame.title}</Copy>
-                  </Copy>
-                  <Feather name="chevron-right" size={17} color={p.accentInk} />
-                </Action>
-              )}
-
-              {filteredGames.length === 0 ? (
-                <View style={[styles.emptyBox, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
-                  <Copy style={[styles.emptyTitle, { color: p.cardInk }]}>Bu filtreye uygun örnek bulunamadı.</Copy>
-                  <Action
-                    onPress={() => {
-                      setLanguageFilter('Tümü');
-                      setDifficultyFilter('Hepsi');
-                    }}
-                    focusColor={p.accent}
-                    style={[styles.resetButton, { backgroundColor: p.accent, borderColor: p.accent, borderBottomColor: p.accentDepth }]}
-                    pressedStyle={styles.primaryCtaPressed}
-                  >
-                    <Copy style={[styles.resetLabel, { color: p.onAccent }]}>Tüm oyunları göster</Copy>
-                  </Action>
-                </View>
-              ) : (
-                <View style={styles.gallery}>
-                  {filteredGames.map((game) => (
-                    <GameTile
-                      palette={tilePalette}
-                      key={game.id}
-                      label={`${game.title}, ${game.language}, ${game.difficulty}. Demoyu aç, ${game.concept}`}
-                      title={game.title}
-                      topic={game.language + ' · ' + game.concept}
-                      art={game.image as number}
-                      tint={colors[game.tint]}
-                      completed={session.completed_game_ids.includes(game.id)}
-                      width={tileWidth(width)}
-                      onPress={() => router.push({ pathname: '/oyun/[id]', params: { id: game.id } })}
-                    />
-                  ))}
-                </View>
-              )}
-            </View>
-          )}
           {tab === 'siralama' && (
             <View style={styles.tabPanel}>
               <View style={styles.shelfHead}>
@@ -1000,35 +845,7 @@ const styles = StyleSheet.create({
   shelfSubtitle: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
   sectionMeta: { fontFamily: fonts.extraBold, fontSize: 14, fontVariant: ['tabular-nums'] },
   shelfTrack: { flexDirection: 'row', gap: 12, paddingVertical: 4, paddingRight: 4 },
-  filtersBlock: { gap: 12 },
-  filterGroup: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
-  filterGroupLabel: { fontFamily: fonts.extraBold, fontSize: 14, minWidth: 68 },
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    minHeight: 44,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   chipPressed: { borderBottomWidth: 1, transform: [{ translateY: 2 }], opacity: 0.96 },
-  chipLabel: { fontFamily: fonts.extraBold, fontSize: 14 },
-  recent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 46,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    alignSelf: 'flex-start',
-  },
-  recentText: { fontSize: 14, lineHeight: 20 },
-  recentTitle: { fontFamily: fonts.bold, fontSize: 14 },
-  gallery: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '1.3%', rowGap: 14 },
   emptyBox: {
     borderWidth: 1.5,
     borderBottomWidth: 4,

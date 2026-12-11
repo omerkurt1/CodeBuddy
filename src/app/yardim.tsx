@@ -26,7 +26,7 @@ export default function HelpScreen() {
           </Copy>
           <Copy accessibilityRole="header" style={styles.subtitle}>Oyunlar ve Öğrenme Rotası nasıl çalışır?</Copy>
           <Copy style={styles.text}>
-            8-12 yaş için hazırlanan 17 etkileşimli Python oyunu, 7 adımlı Öğrenme Rotası ve 4 kademeli soru sistemi (Oku ve Tahmin Et, Boşluğu Doldur, Hatayı Bul, Kendin Yaz) seni bekliyor. Tüm Arşiv sekmesindeki JavaScript ve C örnekleri ise Faz 2 önizlemesidir.
+            8-12 yaş için hazırlanan 15 etkileşimli Python oyunu, 3 adımlı Öğrenme Rotası ve 4 kademeli soru sistemi (Oku ve Tahmin Et, Boşluğu Doldur, Hatayı Bul, Kendin Yaz) seni bekliyor.
           </Copy>
           <Copy accessibilityRole="header" style={styles.subtitle}>Beceri Karnem ve Türkçe Okunuş</Copy>
           <Copy style={styles.text}>

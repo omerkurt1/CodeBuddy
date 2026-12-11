@@ -1,4 +1,4 @@
-export const lessonIds = ['ilk-kod', 'yem-sayaci', 'yem-hesabi', 'kalkis-kosulu', 'dans-dongusu', 'pizza-listesi', 'sushi-fonksiyonu'] as const;
+export const lessonIds = ['ilk-kod', 'yem-sayaci', 'dans-dongusu'] as const;
 export type LessonId = typeof lessonIds[number];
 export type LessonProgress = 'seen' | 'completed';
 

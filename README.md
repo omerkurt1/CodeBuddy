@@ -32,7 +32,7 @@ Mevcut prototipte tüm mini oyunlar, hazır çözüm yolları, Python yorumlayı
 ### Doğrulama ve Kullanıcı Gözlemi
 
 - **Otomatik teknik doğrulama:** Proje; 52 birim testi (`npm test`), TypeScript tip denetimi (`npm run typecheck`), ESLint (`npm run lint`) ve Playwright tarayıcı akış testleri (`npm run test:e2e`) ile doğrulanır.
-- **Pedagojik ayrım:** *Kalkış İzni*, *Kod Mutfağı* ve *Hayvan Çiftliği* gibi doğrudan programlama oyunlarında kod sahneyi belirler; *Mahalle Kargo*, *Drag Yarışı*, *Basket Atma* ve *Bulut Parkuru* ise 4 seviyeli pratik soruları ve canlı kod akışıyla kavramları pekiştirir.
+- **Pedagojik ayrım:** *Hayvan Çiftliği* ve *Dans Kombosu* gibi doğrudan programlama oyunlarında kod sahneyi belirler; *Mahalle Kargo*, *Drag Yarışı*, *Basket Atma* ve *Bulut Parkuru* ise 4 seviyeli pratik soruları ve canlı kod akışıyla kavramları pekiştirir.
 - **Hedef yaş pilotu:** 8–12 yaş grubuyla yapılacak sınıf içi kullanılabilirlik ve öğrenme aktarımı gözlemleri (yardım kullanımı, sözdizimi hata türleri ve yardımsız yeni görev başarısı) ilgili etik/kurum izinleri sonrasında yürütülür.
 
 ## Expo prototipini çalıştır
@@ -59,12 +59,12 @@ Tarayıcı testleri için Chrome kurulu olmalı ve Expo sunucusu 8081 numaralı 
 
 ## Python öğrenme rotası
 
-**Oyunlar → Python öğrenme rotası** bölümünde yedi ders var. Her ders kendi Buddy anlatımıyla açılır. Görevi tamamlamak için anlatımı izlemek yeterli değildir. Anlatım ve görev durumu ayrı kaydedilir. Aynı oyunun önceki görevlerine **Serbest demolar** bölümünden ulaşılabilir.
+**Oyunlar → Python öğrenme rotası** bölümünde üç ders var. Her ders kendi Buddy anlatımıyla açılır. Görevi tamamlamak için anlatımı izlemek yeterli değildir. Anlatım ve görev durumu ayrı kaydedilir. Aynı oyunun önceki görevlerine **Serbest demolar** bölümünden ulaşılabilir.
 
-Ders sırası ilk kod ve çağrılar, değişkenler, tür dönüşümü, koşullar, döngüler, listeler ve fonksiyonlar şeklindedir. Müfredat için [Bro Code Python kursu](https://www.youtube.com/watch?v=ix9cRaBkVe0) referans alındı.
+Ders sırası ilk kod ve çağrılar, değişkenler ve hareket sıralama şeklindedir. Müfredat için [Bro Code Python kursu](https://www.youtube.com/watch?v=ix9cRaBkVe0) referans alındı.
 
-- Tilki, kalkış ve dans dersleri, ilgili oyunun Lezer tabanlı ayrıştırıcısını kullanır. Kalkış dersi pil sınırının iki yanını test eder. Dans dersi yanlış tekrarları da sahneye aktarır.
-- Yem ve mutfak dersleri, Lezer sözdizimi ağacını yorumlar. Desteklenen alt küme değişken ataması, sınırlı tam sayı ve metin işlemleri, düz listeler, bir girdili `input()`, temel `int()`, pozisyonel parametreli `def` ve `return` ile dersin sahne komutudur. Tam Python çalışma ortamı sunulmaz. Çağrı derinliği, adımlar ve veri boyutu sınırlıdır. Dosya, modül ve ağ erişimi yoktur.
+- Tilki ve dans dersleri, ilgili oyunun Lezer tabanlı ayrıştırıcısını kullanır. Dans dersi yanlış tekrarları da sahneye aktarır.
+- Yem dersi, Lezer sözdizimi ağacını yorumlar. Desteklenen alt küme değişken ataması, sınırlı tam sayı ve metin işlemleri, düz listeler, bir girdili `input()`, temel `int()`, pozisyonel parametreli `def` ve `return` ile dersin sahne komutudur. Tam Python çalışma ortamı sunulmaz. Çağrı derinliği, adımlar ve veri boyutu sınırlıdır. Dosya, modül ve ağ erişimi yoktur.
 - Yeni bir ders eklemek için kimliğini `src/data/lessonIds.ts` dosyasına, anlatımı ve girdi/çıktı örneklerini `src/data/lessons.ts` dosyasına ekle. Yeni Python yapıları için dil davranışını ve sınırlarını test et.
 - Tarayıcı testinde varsayılan adresi değiştirmek için `CODEBUDDY_TEST_URL` ortam değişkenini ayarla.
 
@@ -82,25 +82,6 @@ Dart tahtası [Satyaki Mandal / Poly Haven Dartboard](https://polyhaven.com/a/da
 
     python tools/arcade/render.py <kaynak-klasoru>
 
-## Kod Mutfağı
-
-Oyunlar listesinden **Kod Mutfağı** kartını aç. **Pizza Restoranı**'nda fonksiyon çağrısındaki eksik parantezi düzelt. Pizzayı kutulayınca **Sushi Tezgâhı** açılır. İkinci bölümde `for` satırındaki iki noktayı ve somon ekleyen satırın girintisini düzelt.
-
-Python sözdizimi cihazda ayrıştırılır. Yalnızca tarif komutları ve sınırlı `range` döngüleri tezgâhta çalışır. Bölüm tamamlandığında ilerleme mevcut SQLite oturumuna kaydedilir.
-
-| Kullanılan varlık | Kaynak | Kullanım koşulları |
-| --- | --- | --- |
-| Pizza, fırın ve tezgâh eşyaları | [Pizza Cafe, Voloshka](https://viravoloshyn.itch.io/low-poly-cafe-asset) | Kişisel ve ticari projelerde ücretsiz kullanım. |
-| Peynir parçaları | [KayKit Restaurant Bits, Kay Lousberg](https://kaylousberg.itch.io/restaurant-bits) | CC0. |
-| Kapalı pizza kutusu | [Cozy Pizza Shop Kit ücretsiz örneği, Lumenverse Games](https://lumenversegames.itch.io/cozy-pizza-shop-kit-free) | Uygulama içinde kullanıma izin verilir. Kaynak varlık dosyalarının yeniden dağıtımı kısıtlıdır. |
-| Panda, malzemeler ve sushi eşyaları | [Sushi Restaurant Kit, Quaternius](https://quaternius.com/packs/sushirestaurantkit.html) | CC0. |
-
-Tezgâhlar, malzemeler ve panda animasyonları WebP kareleri olarak gelir. `bpy==4.3.0`, `numpy<2` ve `Pillow` kurulu Python 3.11 ortamında, kaynak ZIP dosyalarını içeren klasörü vererek kareleri yenileyebilirsin.
-
-```sh
-python -B tools/kitchen/render.py --sources <kaynak-klasoru>
-```
-
 ## Dans Kombosu
 
 Dört boş yuvayı hareket kartlarıyla doldurup sekiz vuruşluk koreografini oluştur. Kartları sürükleyebilir veya karta ve yuvaya dokunabilirsin. **Dansı oynat** dediğinde X Bot seçtiğin sırayı takip eder. Gösteri bitince ilerleme SQLite’a kaydedilir.
@@ -113,18 +94,6 @@ Sahneyi yeniden üretmek için CMU’dan `85.asf`, `85_03.amc`, `85_04.amc` ve `
 
 ```sh
 python -B tools/dance/breakdance.py --xbot "X Bot.fbx" --capture <kaynak-klasoru>
-```
-
-## Kalkış İzni
-
-**Oyunlar → Kalkış İzni** kartını aç. `kontrol.py` dosyasındaki koşulu düzelt. Python ayrıştırıcısı dört pil seviyesini denetler, seçtiğin seviyenin sonucu kontrol odasında veya hangarda oynar. Dört sonuç doğruysa ilerleme SQLite'a kaydedilir.
-
-Finn ve gemisi [Quaternius Ultimate Space Kit](https://quaternius.com/packs/ultimatespacekit.html), bilgisayar, pencere, kapı ve fan [Modular Sci-Fi MegaKit Standard](https://quaternius.com/packs/modularscifimegakit.html) paketinden. İki paket de CC0. Model kaynakları Blender'da işlenerek WebP sahnelerine dönüştürüldü.
-
-Kaynak ZIP dosyalarını aynı klasöre koyup `bpy==4.3.0`, `numpy<2` ve `Pillow` kurulu Python 3.11 ortamıyla çalıştır.
-
-```sh
-python -B tools/launch/render.py --sources <kaynak-klasoru>
 ```
 
 ## Hayvan Çiftliği

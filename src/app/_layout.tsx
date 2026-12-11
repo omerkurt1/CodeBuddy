@@ -28,11 +28,6 @@ export default function RootLayout() {
   const [artwork, artworkError] = useAssets([
     require('../../assets/lesson-mascots/buddy-pixel-beach.webp'),
     require('../../assets/lesson-mascots/buddy-pixel.webp'),
-    require('../../assets/oyun-pusula.png'),
-    require('../../assets/oyun-dalga.png'),
-    require('../../assets/oyun-kale.png'),
-    require('../../assets/oyun-fener.png'),
-    require('../../assets/oyun-hazine.png'),
   ]);
   const [loaded, error] = useFonts({
     Nunito_400Regular,
@@ -68,9 +63,7 @@ export default function RootLayout() {
           <Stack.Screen name="karsilama" options={{ title: 'CodeBuddy — Başlangıç Seçimi' }} />
           <Stack.Screen name="sinif" options={{ title: 'CodeBuddy — Sınıfına Katıl' }} />
           <Stack.Screen name="oyunlar" options={{ title: 'CodeBuddy — Demo Oyunlar' }} />
-          <Stack.Screen name="oyun/[id]" options={{ title: 'CodeBuddy — Oyun Örneği' }} />
           <Stack.Screen name="hazine-avcisi" options={{ title: 'CodeBuddy | Hazine Avcısı' }} />
-          <Stack.Screen name="kod-mutfagi" options={{ title: 'CodeBuddy | Kod Mutfağı' }} />
           <Stack.Screen name="dans-kombosu" options={{ title: 'CodeBuddy | Dans Kombosu' }} />
           <Stack.Screen name="sera-nobeti" options={{ title: 'CodeBuddy | Sera Nöbeti' }} />
           <Stack.Screen name="oda-atolyesi" options={{ title: 'CodeBuddy | Oda Atölyesi' }} />
@@ -84,7 +77,6 @@ export default function RootLayout() {
           <Stack.Screen name="iki-kisilik-dart" options={{ title: 'CodeBuddy | İki Kişilik Dart' }} />
           <Stack.Screen name="basket-atma" options={{ title: 'CodeBuddy | Basket Atma' }} />
           <Stack.Screen name="mahalle-kargo" options={{ title: 'CodeBuddy | Mahalle Kargo' }} />
-          <Stack.Screen name="kalkis-izni" options={{ title: 'CodeBuddy | Kalkış İzni' }} />
           <Stack.Screen name="hayvan-ciftligi" options={{ title: 'CodeBuddy | Hayvan Çiftliği' }} />
           <Stack.Screen name="python-dersi/[id]" options={{ title: 'CodeBuddy | Python dersi' }} />
           <Stack.Screen name="yardim" options={{ title: 'CodeBuddy — Nasıl keşfederim?' }} />

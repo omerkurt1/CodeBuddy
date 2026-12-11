@@ -1,16 +1,13 @@
 import { GameReviewLink, reviewExcerpt, useGameReview } from '../../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FarmStage } from '../../components/FarmStage';
-import { KitchenScene } from '../../components/KitchenScene';
 import { RememberLesson, useLessonFlow, useReducedLessonMotion } from '../../components/LessonIntro';
 import { Action, Copy } from '../../components/ui';
-import { ingredientDrops } from '../../data/kitchenArt';
 import { evaluateExercise, exercises, isExercise, lessons, type ExerciseId } from '../../data/lessons';
 import { fonts } from '../../theme';
 
@@ -47,13 +44,9 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const result = results?.[selected];
   const won = results?.every((entry) => entry.passed) ?? false;
-  const farm = lesson.world === 'farm';
-  const pizza = lesson.world === 'pizza';
   const number = result?.status === 'ran' && typeof result.value === 'number' ? result.value : 0;
-  const items = result?.status === 'ran' && Array.isArray(result.value) ? result.value : [];
   const success = !playing && won;
   const analysis = useGameReview(!playing && !flow.intro);
-  const pizzaStage = items.includes('sucuk') && items.includes('peynir') ? 3 : items.includes('peynir') ? 2 : items.length ? 1 : 0;
   const lines = source.split('\n');
 
   useEffect(() => {
@@ -92,8 +85,7 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
   else if (success) feedback = 'İki deneme de doğru. Ders tamamlandı!';
   else if (result?.status === 'ran') feedback = result.passed ? 'Bu deneme doğru. Diğer denemeye de bak.'
     : result.count !== 1 ? 'Bu görevde sahne komutunu bir kez çalıştır.'
-      : result.needsFunction ? 'Dilim sayısını hesaplayan fonksiyonu çağır.'
-        : 'Kod çalıştı ama bu denemenin sonucu farklı. Beklenen değere bak.';
+      : 'Kod çalıştı ama bu denemenin sonucu farklı. Beklenen değere bak.';
   else if (result) {
     const kind = { syntax: 'Yazım hatası', runtime: 'Çalışma hatası', unsupported: 'Desteklenmeyen kod', limit: 'Deneme sınırı' }[result.status];
     feedback = `${kind} · ${result.line}. satır. ${result.message}`;
@@ -115,28 +107,13 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
           <View style={[styles.layout, wide && styles.wide]}>
             <View style={[styles.visual, wide && styles.visualWide]}>
               <View style={styles.scene}>
-                {farm ? <FarmStage active={playing && number > 0 ? 'tavuklara_yem_ver' : undefined}
+                <FarmStage active={playing && number > 0 ? 'tavuklara_yem_ver' : undefined}
                   done={!playing && number > 0 ? ['tavuklara_yem_ver'] : []} reduced={reduced} feedCount={number} />
-                  : <KitchenScene level={pizza ? 'pizza' : 'sushi'} stage={pizza ? pizzaStage : number > 0 ? 6 : 0}
-                    portions={pizza ? undefined : Math.max(0, number)}
-                    command={playing ? pizza ? pizzaStage === 3 ? 'sucuk_ekle' : 'peynir_ekle' : 'dilimle' : undefined}
-                    reduced={reduced} served={false} />}
               </View>
               {result?.status === 'ran' && result.count > 0 && (
                 <View style={styles.output} testID="lesson-output">
-                  {pizza ? items.map((item, index) => {
-                    const sprite = item === 'peynir' ? ingredientDrops.peynir_ekle : item === 'sucuk' ? ingredientDrops.sucuk_ekle : undefined;
-                    return <View key={index} style={styles.token}>
-                      {sprite && <Image source={sprite} style={styles.tokenImage} contentFit="contain" accessible={false} />}
-                      <Copy style={styles.nav}>{String(item)}</Copy>
-                    </View>;
-                  }) : (
-                    <>
-                      <Copy style={styles.nav}>{number > 0 || typeof result.value === 'number'
-                        ? `${number} ${farm ? 'yem' : 'dilim'}` : showValue(result.value)}</Copy>
-                    </>
-                  )}
-                  {pizza && items.length === 0 && <Copy style={styles.nav}>{showValue(result.value)}</Copy>}
+                  <Copy style={styles.nav}>{number > 0 || typeof result.value === 'number'
+                    ? `${number} yem` : showValue(result.value)}</Copy>
                 </View>
               )}
               <View style={styles.cases}>
@@ -145,7 +122,6 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
                     accessibilityState={{ selected: index === selected }}
                     style={[styles.case, index === selected && styles.selected]}>
                     <Copy style={styles.nav}>{sample.label}</Copy>
-                    {'ekstra' in sample.values && <Copy style={styles.detail}>{'ekstra = ' + JSON.stringify(sample.values.ekstra)}</Copy>}
                     <Copy style={styles.detail}>Hedef: {showValue(sample.expected)}</Copy>
                     {!!results && <Copy style={[styles.detail, { color: results[index].passed ? colors.success : colors.error }]}>
                       {results[index].passed ? 'Doğru' : 'Tekrar bak'}</Copy>}
@@ -208,8 +184,6 @@ const styles = StyleSheet.create({
   layout: { gap: 14 }, wide: { flexDirection: 'row', alignItems: 'flex-start' },
   visual: { minWidth: 0, gap: 7 }, visualWide: { flex: 1.45 },
   scene: { overflow: 'hidden', borderRadius: 14 }, output: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: 8, backgroundColor: colors.panel, borderRadius: 8 },
-  token: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 8 },
-  tokenImage: { width: 28, height: 28 },
   cases: { flexDirection: 'row', gap: 7 }, case: { flex: 1, alignItems: 'flex-start', padding: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
   selected: { backgroundColor: colors.panel, borderColor: colors.mint },
   editor: { minWidth: 0, backgroundColor: colors.panel, borderRadius: 14, overflow: 'hidden' }, editorWide: { flex: 1 },

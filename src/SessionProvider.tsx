@@ -19,7 +19,6 @@ import {
   readSession,
   recordConceptAttempt as dbRecordConceptAttempt,
   registerMember as dbRegisterMember,
-  saveLastGame,
   saveWelcome,
   type ClassInfo,
   type ClassLeaderboard,
@@ -34,7 +33,6 @@ import type { LessonId, LessonProgress } from './data/lessonIds';
 type SessionContextValue = {
   session: Session;
   setWelcomeSeen: (seen: boolean) => Promise<void>;
-  recordVisit: (id: string) => Promise<void>;
   continueAsGuest: () => Promise<void>;
   register: (username: string, password: string) => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
@@ -75,11 +73,6 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
   const setWelcomeSeen = useCallback(async (seen: boolean) => {
     await saveWelcome(database, seen);
     setSession((current) => current && { ...current, welcome_seen: seen ? 1 : 0 });
-  }, [database]);
-
-  const recordVisit = useCallback(async (id: string) => {
-    await saveLastGame(database, id);
-    setSession((current) => current && { ...current, last_game_id: id });
   }, [database]);
 
   const continueAsGuest = useCallback(async () => {
@@ -174,7 +167,6 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
       value={{
         session,
         setWelcomeSeen,
-        recordVisit,
         continueAsGuest,
         register,
         login,
@@ -199,7 +191,6 @@ export function SessionProvider({ children, database }: { children: ReactNode; d
 export function TemporaryGuestSessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>({
     welcome_seen: 0,
-    last_game_id: null,
     auth_mode: 'guest',
     active_user_id: null,
     user_name: null,
@@ -221,9 +212,6 @@ export function TemporaryGuestSessionProvider({ children }: { children: ReactNod
     session,
     async setWelcomeSeen(seen) {
       setSession((current) => ({ ...current, welcome_seen: seen ? 1 : 0 }));
-    },
-    async recordVisit(id) {
-      setSession((current) => ({ ...current, last_game_id: id }));
     },
     async continueAsGuest() {
       setSession((current) => ({ ...current, auth_mode: 'guest', welcome_seen: 1 }));

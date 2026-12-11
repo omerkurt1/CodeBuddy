@@ -12,10 +12,7 @@ import { Action, Copy } from './ui';
 const artwork = {
   fox: require('../../assets/excavation/cover.webp'),
   farm: require('../../assets/farm/cover.webp'),
-  launch: require('../../assets/launch/cover.webp'),
   dance: require('../../assets/dance/xbot-cover.webp'),
-  pizza: require('../../assets/kitchen/pizza-4.webp'),
-  sushi: require('../../assets/kitchen/panda-idle-0.webp'),
 };
 
 const defaultTile: TileColors = {
@@ -29,7 +26,6 @@ const defaultTile: TileColors = {
 
 function playLesson(id: LessonId) {
   if (id === 'ilk-kod') router.push({ pathname: '/hazine-avcisi', params: { lesson: id } });
-  else if (id === 'kalkis-kosulu') router.push({ pathname: '/kalkis-izni', params: { lesson: id } });
   else if (id === 'dans-dongusu') router.push({ pathname: '/dans-kombosu', params: { lesson: id } });
   else router.push({ pathname: '/python-dersi/[id]', params: { id } });
 }
@@ -103,8 +99,8 @@ export function LessonTrack({ palette = defaultTile, ink = colors.ink, muted = c
                   <Image
                     source={artwork[lesson.world]}
                     accessible={false}
-                    contentFit={lesson.world === 'sushi' ? 'contain' : 'cover'}
-                    style={lesson.world === 'sushi' ? styles.thumbContain : StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    style={StyleSheet.absoluteFill}
                   />
                 </View>
 
@@ -174,7 +170,6 @@ const styles = StyleSheet.create({
     position: 'relative',
     flexShrink: 0,
   },
-  thumbContain: { position: 'absolute', width: '82%', height: '82%', top: '9%', left: '9%' },
   cardBody: { flex: 1, minWidth: 0, gap: 4 },
   cardTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   cardTitle: { fontFamily: fonts.black, fontSize: 16, lineHeight: 20 },

@@ -21,16 +21,3 @@ test('the gallery shows visual subjects and leads to both games and the lesson r
   await page.getByRole('button', { name: 'Oyuna geç', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dans Kombosu' })).toBeVisible();
 });
-
-test('legacy language demos record the selected answers and review the actual code with Buddy', async ({ page }) => {
-  await page.goto('/oyun/dalga-ritmi');
-  await page.getByRole('button', { name: '4 kez' }).click();
-  await page.getByRole('button', { name: '3 kez' }).click();
-  await page.getByRole('button', { name: 'Oyun özeti' }).click();
-  await expect(page.getByLabel('Doğru 1', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Yanlış 1', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Oyun analizi' }).click();
-  await page.getByRole('button', { name: 'Devam et' }).click();
-  await expect(page.getByText(/Sen “4 kez” seçtin/)).toBeVisible();
-  await expect(page.getByTestId('lesson-blackboard').getByText(/for \(let i = 0; i < 3; i\+\+\)/)).toBeVisible();
-});

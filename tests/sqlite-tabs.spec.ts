@@ -5,11 +5,18 @@ test('ikinci sekme yerel kaydı bekler ve ilk sekme kapanınca açılır', async
   await expect(page.getByRole('heading', { name: 'Kod Ormanı' })).toBeVisible({ timeout: 40_000 });
   await page.getByRole('button', { name: 'Misafir olarak oyna' }).click();
   await expect(page.getByRole('heading', { name: 'Bir oyun seç' })).toBeVisible();
-  await page.getByRole('button', { name: /^Kıyı Pusulası, .*Demoyu aç/ }).click();
-  await expect(page).toHaveURL(/\/oyun\/kiyi-pusulasi$/);
-  await page.getByRole('button', { name: 'Diğer oyunlara bak' }).click();
-  const lastGame = { name: 'Son baktığın oyun Kıyı Pusulası, devam et' };
-  await expect(page.getByRole('button', lastGame)).toBeVisible();
+  await page.getByRole('button', { name: 'Öğrenme rotasına git' }).click();
+  await page.getByRole('button', { name: /^Yem Sayacı dersi,/ }).click();
+  await page.getByRole('button', { name: 'Buddy’yle hazırlan' }).click();
+  await page.getByRole('button', { name: 'Oyuna geç', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Python kodu' }).fill('yem = sayac\nyem_dok(yem)');
+  await page.getByRole('button', { name: 'Kodu çalıştır', exact: true }).click();
+  await expect(page.getByText('İki deneme de doğru.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Oyunlar', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Yem Sayacı dersi, tamamlandı' })).toBeVisible();
+  const saved = { name: '3 dersten 1 tanesi tamamlandı' };
+  await page.getByRole('button', { name: 'Vitrin sekmesi' }).click();
+  await expect(page.getByLabel(saved.name)).toBeVisible();
 
   const other = await context.newPage();
   const errors: string[] = [];
@@ -22,7 +29,7 @@ test('ikinci sekme yerel kaydı bekler ve ilk sekme kapanınca açılır', async
   await expect(page.getByRole('heading', { name: 'Bir oyun seç' })).toBeVisible();
   await page.close();
   await expect(other.getByRole('heading', { name: 'Bir oyun seç' })).toBeVisible({ timeout: 30_000 });
-  await expect(other.getByRole('button', lastGame)).toBeVisible();
+  await expect(other.getByLabel(saved.name)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

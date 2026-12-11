@@ -35,7 +35,6 @@ export type ClassLeaderboard = {
 
 export type Session = {
   welcome_seen: number;
-  last_game_id: string | null;
   auth_mode: AuthMode;
   active_user_id: number | null;
   user_name: string | null;
@@ -63,26 +62,15 @@ const SEED_CLASSMATES = [
   { username: 'zeynep_dev', name: 'Zeynep_Dev', class_code: 'SAHIL6', points: 310 },
 ] as const;
 
-export const LAUNCH_GAME_ID = 'kalkis-izni';
 export const FARM_GAME_ID = 'hayvan-ciftligi';
 export const DANCE_GAME_ID = 'dans-kombosu';
-export const PIZZA_GAME_ID = 'mutfak-pizza';
-export const SUSHI_GAME_ID = 'mutfak-sushi';
 export const TREASURE_GAME_ID = 'hazine-kazisi';
 
 const VALID_GAME_IDS = new Set([
   TREASURE_GAME_ID,
   DANCE_GAME_ID,
-  LAUNCH_GAME_ID,
   FARM_GAME_ID,
-  PIZZA_GAME_ID,
-  SUSHI_GAME_ID,
   'hazine-avcisi',
-  'kiyi-pusulasi',
-  'dalga-ritmi',
-  'kum-kalesi-rotasi',
-  'deniz-feneri',
-  'kabuk-eslestirme',
   'mahalle-kargo',
   'stil-atolyesi',
   'sera-nobeti',
@@ -95,7 +83,6 @@ const VALID_GAME_IDS = new Set([
   'cizgi-arenasi',
   'iki-kisilik-dart',
   'basket-atma',
-  'kod-mutfagi',
 ]);
 
 const GAME_SLUG_RE = /^[a-z0-9-]{2,40}$/;
@@ -237,7 +224,6 @@ export async function initializeDatabase(database: SQLiteDatabase) {
 export async function readSession(database: SQLiteDatabase): Promise<Session> {
   const row = await database.getFirstAsync<{
     welcome_seen: number;
-    last_game_id: string | null;
     auth_mode: string | null;
     active_user_id: number | null;
     guest_points: number | null;
@@ -248,7 +234,6 @@ export async function readSession(database: SQLiteDatabase): Promise<Session> {
   }>(`
     SELECT
       p.welcome_seen,
-      p.last_game_id,
       COALESCE(p.auth_mode, 'none') AS auth_mode,
       p.active_user_id,
       COALESCE(p.guest_points, 0) AS guest_points,
@@ -284,7 +269,6 @@ export async function readSession(database: SQLiteDatabase): Promise<Session> {
 
   return {
     welcome_seen: row.welcome_seen,
-    last_game_id: row.last_game_id,
     auth_mode: authMode,
     active_user_id: authMode === 'member' ? row.active_user_id : null,
     user_name: authMode === 'member' ? row.user_name : null,
@@ -302,14 +286,6 @@ export async function saveWelcome(database: SQLiteDatabase, seen: boolean) {
   await database.runAsync(
     'UPDATE preferences SET welcome_seen = ? WHERE id = 1',
     seen ? 1 : 0,
-  );
-}
-
-export async function saveLastGame(database: SQLiteDatabase, id: string) {
-  if (!VALID_GAME_IDS.has(id)) throw new Error('Oyun bulunamadı.');
-  await database.runAsync(
-    'UPDATE preferences SET last_game_id = ? WHERE id = 1',
-    id,
   );
 }
 

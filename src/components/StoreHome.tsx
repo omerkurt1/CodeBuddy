@@ -24,7 +24,10 @@ const zoomTransition = (Platform.OS === 'web'
   ? { transitionProperty: 'transform', transitionDuration: '350ms', transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
   : {}) as ViewStyle;
 
-const heroArt = require('../../assets/cargo/town.webp');
+const heroArt = require('../../assets/hero/forest.jpg');
+
+/** "Bir oyun seç" listesinde bir sayfada gösterilen en fazla oyun sayısı. */
+const CATALOG_PAGE_SIZE = 7;
 
 /** Afişin koyu katmanı üstündeki yazılar her iki temada da açık renktir. */
 const onHero = { ink: '#FFFFFF', muted: 'rgba(241, 245, 249, 0.86)', line: 'rgba(255, 255, 255, 0.28)' };
@@ -93,6 +96,7 @@ export function StoreHome(props: Props) {
   const [featuredPress, setFeaturedPress] = useState(false);
   const [openColumns, setOpenColumns] = useState<string[]>([]);
   const [catalogTab, setCatalogTab] = useState('all');
+  const [catalogPage, setCatalogPage] = useState(0);
   const [catalogY, setCatalogY] = useState(0);
   const [heroMeasured, setHeroMeasured] = useState(0);
 
@@ -119,12 +123,22 @@ export function StoreHome(props: Props) {
     ...shelves.map((shelf) => ({ id: shelf.id, title: shelf.title, routes: shelf.routes })),
   ];
   const catalog = catalogTabs.find((item) => item.id === catalogTab) ?? catalogTabs[0];
+  // Her oyun listede yalnızca bir kez yer alır; liste CATALOG_PAGE_SIZE'lık sayfalara bölünür.
+  const catalogRoutes = Array.from(new Set(catalog.routes));
+  const pageCount = Math.max(1, Math.ceil(catalogRoutes.length / CATALOG_PAGE_SIZE));
+  const page = Math.min(catalogPage, pageCount - 1);
+  const pageRoutes = catalogRoutes.slice(page * CATALOG_PAGE_SIZE, (page + 1) * CATALOG_PAGE_SIZE);
   const rowColumns = contentWidth >= 1000 ? 2 : 1;
   const rowWidth = rowColumns === 2 ? Math.floor((contentWidth - 16) / 2) : contentWidth;
   const narrow = contentWidth < 560;
 
-  function showCatalog(id: string) {
+  function selectCatalog(id: string) {
     setCatalogTab(id);
+    setCatalogPage(0);
+  }
+
+  function showCatalog(id: string) {
+    selectCatalog(id);
     onJump(heroMeasured + catalogY - 12);
   }
 
@@ -137,11 +151,8 @@ export function StoreHome(props: Props) {
         onLayout={(event: LayoutChangeEvent) => setHeroMeasured(event.nativeEvent.layout.height)}
       >
         <Image source={heroArt} accessible={false} contentFit="cover" style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(2, 6, 23, 0.5)' }]} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.accentDepth, opacity: 0.32 }]} />
-        {(wide ? ['48%', '56%', '64%'] : ['100%']).map((shade) => (
-          <View key={shade} style={[styles.heroShade, { width: shade as `${number}%` }]} />
-        ))}
+        <View style={[StyleSheet.absoluteFill, wide ? styles.heroShadeWide : styles.heroShadeNarrow]} />
+
 
         <View style={[styles.heroInner, wide && styles.heroInnerWide]}>
           <View style={styles.heroText}>
@@ -198,10 +209,10 @@ export function StoreHome(props: Props) {
                   focusColor={onHero.ink}
                   onPress={onHeroPlay}
                   effect="button"
-                  style={[styles.heroPrimary, { backgroundColor: theme.accent, borderBottomColor: theme.accentDepth }]}
+                  style={[styles.heroPrimary, { backgroundColor: theme.heroButton, borderBottomColor: theme.heroButtonDepth }]}
                 >
-                  <Feather name="play" size={18} color={theme.onAccent} />
-                  <Copy style={[styles.heroPrimaryText, { color: theme.onAccent }]}>{heroPrimaryLabel}</Copy>
+                  <Feather name="play" size={18} color={theme.onHeroButton} />
+                  <Copy style={[styles.heroPrimaryText, { color: theme.onHeroButton }]}>{heroPrimaryLabel}</Copy>
                 </Action>
               ) : (
                 <Action
@@ -209,10 +220,10 @@ export function StoreHome(props: Props) {
                   focusColor={onHero.ink}
                   onPress={() => router.push('/giris')}
                   effect="button"
-                  style={[styles.heroPrimary, { backgroundColor: theme.accent, borderBottomColor: theme.accentDepth }]}
+                  style={[styles.heroPrimary, { backgroundColor: theme.heroButton, borderBottomColor: theme.heroButtonDepth }]}
                 >
-                  <Feather name="user-plus" size={18} color={theme.onAccent} />
-                  <Copy style={[styles.heroPrimaryText, { color: theme.onAccent }]}>Ücretsiz kayıt ol</Copy>
+                  <Feather name="user-plus" size={18} color={theme.onHeroButton} />
+                  <Copy style={[styles.heroPrimaryText, { color: theme.onHeroButton }]}>Ücretsiz kayıt ol</Copy>
                 </Action>
               )}
               <Action
@@ -220,7 +231,7 @@ export function StoreHome(props: Props) {
                 focusColor={onHero.ink}
                 onPress={onOpenLessons}
                 effect="button"
-                style={[styles.heroSecondary, { borderColor: onHero.line }]}
+                style={styles.heroSecondary}
               >
                 <Feather name="book-open" size={17} color={onHero.ink} />
                 <Copy style={[styles.heroSecondaryText, { color: onHero.ink }]}>Derslere git</Copy>
@@ -243,20 +254,22 @@ export function StoreHome(props: Props) {
 
           {width >= 900 && (
             <View style={styles.heroStage} aria-hidden>
-              {(['/drag-yarisi', '/iki-kisilik-dart', '/hazine-avcisi'] as const).map((route, index) => (
-                <View
-                  key={route}
-                  style={[
-                    styles.capsule,
-                    styles[`capsule${index}` as 'capsule0'],
-                    { borderColor: onHero.line },
-                  ]}
-                >
-                  <Art route={route} theme={theme} inset={14} />
-                </View>
-              ))}
               <View style={styles.buddySpot}>
-                <BuddySprite size={width >= 1300 ? 210 : 170} wearHat motion={reduced ? undefined : 'greet'} label="Kapibara Buddy" />
+                <BuddySprite size={width >= 1300 ? 270 : 220} wearHat motion={reduced ? undefined : 'greet'} label="Kapibara Buddy" />
+              </View>
+              <View style={styles.codeCard}>
+                <View style={styles.codeHead}>
+                  <Copy style={styles.codeFile}>kapibara.py</Copy>
+                  <View style={[styles.codeRun, { backgroundColor: theme.heroButton }]}>
+                    <Feather name="play" size={11} color={theme.onHeroButton} />
+                    <Copy style={[styles.codeRunText, { color: theme.onHeroButton }]}>Çalıştır</Copy>
+                  </View>
+                </View>
+                <Copy style={styles.code}>
+                  <Copy style={[styles.code, styles.codeKeyword]}>for</Copy> adim <Copy style={[styles.code, styles.codeKeyword]}>in</Copy> range(<Copy style={[styles.code, styles.codeNumber]}>3</Copy>):{'\n'}
+                  {'    '}ileri_git(<Copy style={[styles.code, styles.codeNumber]}>2</Copy>){'\n'}
+                  print(<Copy style={[styles.code, styles.codeString]}>&quot;Bitti!&quot;</Copy>)
+                </Copy>
               </View>
             </View>
           )}
@@ -549,7 +562,7 @@ export function StoreHome(props: Props) {
                   accessibilityState={{ selected: active }}
                   aria-selected={active}
                   focusColor={theme.focus}
-                  onPress={() => setCatalogTab(item.id)}
+                  onPress={() => selectCatalog(item.id)}
                   style={[styles.catalogTab, active && { backgroundColor: theme.accent }]}
                 >
                   <Copy style={[styles.catalogTabText, { color: active ? theme.onAccent : theme.muted }]}>
@@ -564,7 +577,7 @@ export function StoreHome(props: Props) {
           </View>
 
           <View style={styles.rows}>
-            {catalog.routes.map((route) => {
+            {pageRoutes.map((route) => {
               const [, title, label, topic] = galleryByRoute[route];
               const done = isCompleted(route);
               const { lang, concept } = splitTopic(topic);
@@ -619,6 +632,46 @@ export function StoreHome(props: Props) {
               );
             })}
           </View>
+
+          <View style={styles.pager} testID="catalog-pager">
+            <Action
+              accessibilityLabel="Önceki sayfa"
+              focusColor={theme.focus}
+              disabled={page === 0}
+              onPress={() => setCatalogPage(page - 1)}
+              effect="button"
+              style={[styles.pagerArrow, { backgroundColor: theme.surface, borderColor: theme.line, borderBottomColor: theme.depth }]}
+            >
+              <Feather name="chevron-left" size={22} color={theme.ink} />
+            </Action>
+            <View style={styles.pagerDots}>
+              {Array.from({ length: pageCount }, (_, index) => {
+                const active = index === page;
+                return (
+                  <Action
+                    key={index}
+                    accessibilityLabel={`${index + 1}. sayfa`}
+                    accessibilityState={{ selected: active }}
+                    focusColor={theme.focus}
+                    onPress={() => setCatalogPage(index)}
+                    style={[styles.pagerNumber, active && { backgroundColor: theme.accent }]}
+                  >
+                    <Copy style={[styles.pagerNumberText, { color: active ? theme.onAccent : theme.muted }]}>{index + 1}</Copy>
+                  </Action>
+                );
+              })}
+            </View>
+            <Action
+              accessibilityLabel="Sonraki sayfa"
+              focusColor={theme.focus}
+              disabled={page >= pageCount - 1}
+              onPress={() => setCatalogPage(page + 1)}
+              effect="button"
+              style={[styles.pagerArrow, { backgroundColor: theme.surface, borderColor: theme.line, borderBottomColor: theme.depth }]}
+            >
+              <Feather name="chevron-right" size={22} color={theme.ink} />
+            </Action>
+          </View>
         </View>
       </View>
     </View>
@@ -627,7 +680,12 @@ export function StoreHome(props: Props) {
 
 const styles = StyleSheet.create({
   hero: { position: 'relative', overflow: 'hidden', justifyContent: 'center', paddingVertical: 44 },
-  heroShade: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: 'rgba(2, 6, 23, 0.16)' },
+  /** Yazının olduğu sol taraf koyu, sağa doğru yumuşakça açılan karartma. */
+  heroShadeWide: {
+    backgroundImage:
+      'linear-gradient(90deg, rgba(8, 16, 10, 0.84) 0%, rgba(8, 16, 10, 0.7) 35%, rgba(8, 16, 10, 0.45) 65%, rgba(8, 16, 10, 0.3) 100%)',
+  },
+  heroShadeNarrow: { backgroundColor: 'rgba(8, 16, 10, 0.66)' },
   heroInner: { gap: 28 },
   heroInnerWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heroText: { flexShrink: 1, maxWidth: 640, gap: 14 },
@@ -661,6 +719,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     borderRadius: 14,
     borderBottomWidth: 4,
+    boxShadow: '0 10px 24px rgba(0, 0, 0, 0.35)',
   },
   heroPrimaryText: { fontFamily: fonts.black, fontSize: 16 },
   heroSecondary: {
@@ -670,19 +729,42 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 20,
     borderRadius: 14,
-    borderWidth: 1.5,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: 'rgba(8, 16, 10, 0.4)',
   },
   heroSecondaryText: { fontFamily: fonts.extraBold, fontSize: 15 },
   heroLink: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
   heroLinkText: { fontSize: 14 },
   heroLinkStrong: { fontFamily: fonts.black, textDecorationLine: 'underline' },
-  heroStage: { width: 420, height: 320, position: 'relative' },
-  capsule: { position: 'absolute', width: 150, height: 150, borderRadius: 22, borderWidth: 2, overflow: 'hidden' },
-  capsule0: { left: 0, top: 18, transform: [{ rotate: '-8deg' }] },
-  capsule1: { right: 6, top: 0, transform: [{ rotate: '7deg' }] },
-  capsule2: { right: 40, bottom: 0, width: 128, height: 128, transform: [{ rotate: '-4deg' }] },
-  buddySpot: { position: 'absolute', left: 90, bottom: -8, alignItems: 'center', justifyContent: 'flex-end' },
+  heroStage: { width: 440, height: 340, position: 'relative' },
+  buddySpot: { position: 'absolute', right: 0, top: -16, alignItems: 'center', justifyContent: 'flex-end' },
+  codeCard: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    width: 300,
+    borderRadius: 16,
+    backgroundColor: '#1E2A20',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
+    gap: 10,
+    boxShadow: '0 18px 40px rgba(0, 0, 0, 0.4)',
+  },
+  codeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  codeFile: { fontFamily: fonts.extraBold, fontSize: 13, color: 'rgba(233, 242, 228, 0.62)' },
+  codeRun: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  codeRunText: { fontFamily: fonts.black, fontSize: 12 },
+  code: {
+    fontFamily: Platform.select({ web: 'ui-monospace, "Cascadia Code", Consolas, Menlo, monospace', ios: 'Menlo', default: 'monospace' }),
+    fontSize: 15,
+    lineHeight: 26,
+    color: '#E9F2E4',
+  },
+  codeKeyword: { color: '#F4B23E' },
+  codeNumber: { color: '#9FDCB0' },
+  codeString: { color: '#F7C9A8' },
   body: { paddingTop: 36, gap: 44 },
   section: { gap: 16 },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 },
@@ -811,6 +893,19 @@ const styles = StyleSheet.create({
   smallTag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, maxWidth: '100%' },
   smallTagText: { fontFamily: fonts.extraBold, fontSize: 11 },
   rowSide: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 6 },
+  pagerArrow: {
+    width: 48,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pagerDots: { flexDirection: 'row', gap: 6 },
+  pagerNumber: { minWidth: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  pagerNumberText: { fontFamily: fonts.black, fontSize: 15 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   statusText: { fontFamily: fonts.black, fontSize: 11 },
 });

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { findInCatalog } from './catalog';
 
 test('arena pauses between waves and the first successful hit spends its aura', async ({ page }, info) => {
   await page.goto('/oyunlar');
-  await page.getByRole('button', { name: /^Çizgi Arenası’nı oyna/ }).click();
+  await (await findInCatalog(page, /^Çizgi Arenası’nı oyna/)).click();
   await expect(page.getByRole('heading', { name: 'Selam, ben Buddy!' })).toBeVisible();
   await expect(page.getByTestId('lesson-blackboard')).toBeVisible();
   await page.getByRole('button', { name: 'Buddy’yle hazırlan' }).click();

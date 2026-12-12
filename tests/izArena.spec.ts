@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { findInCatalog } from './catalog';
 
 test('an arena crash opens a single Python revival and correct code returns the rider', async ({ page }, info) => {
   await page.goto('/oyunlar');
-  await page.getByRole('button', { name: 'İz Arenası’nı oyna' }).click();
+  await (await findInCatalog(page, 'İz Arenası’nı oyna')).click();
   await expect(page.getByRole('heading', { name: 'Selam, ben Buddy!' })).toBeVisible();
   await page.getByRole('button', { name: 'Oyuna geç' }).click();
   await expect(page.getByText('3 rakip kaldı')).toBeVisible();

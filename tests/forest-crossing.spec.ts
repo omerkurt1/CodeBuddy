@@ -6,8 +6,16 @@ for (const method of ['Oyuna gir', 'Misafir olarak oyna']) {
     const form = page.getByRole('heading', { name: 'Kod Ormanı' });
     await expect(form).toBeVisible({ timeout: 40_000 });
     const boxes = await form.boundingBox();
-    expect(boxes?.x).toBeLessThan(160);
-    expect(boxes?.y).toBeLessThan(200);
+    const viewport = page.viewportSize()?.width ?? 0;
+    if (viewport >= 760) {
+      // Masaüstünde panel ekranın ortasında durur.
+      expect(boxes?.x).toBeGreaterThan(viewport * 0.25);
+      expect(boxes?.x).toBeLessThan(viewport * 0.5);
+    } else {
+      expect(boxes?.x).toBeLessThan(160);
+      // Telefonda site menüsü iki satır olduğu için panel onun hemen altında başlar.
+      expect(boxes?.y).toBeLessThan(280);
+    }
     if ((page.viewportSize()?.width ?? 0) < 760) {
       const guest = await page.getByRole('button', { name: 'Misafir olarak oyna' }).boundingBox();
       const scenery = await page.getByTestId('orman-bekleyis').boundingBox();

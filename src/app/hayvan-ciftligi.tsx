@@ -1,22 +1,52 @@
 import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
-import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Keyboard, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { codeColors, GameTopBar } from '../components/GameFrame';
 import { FarmStage } from '../components/FarmStage';
 import { Action, Copy } from '../components/ui';
 import { farmRoutine, farmStarter, farmStepMs, farmTasks, runFarmPython } from '../data/farm';
 import { FARM_GAME_ID } from '../data/storage';
 import { useSession } from '../SessionProvider';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
-const color = {
-  page: '#102E28', ink: '#172E26', white: '#F2FFF3', paper: '#F0F7ED', rule: '#ACBFAE',
-  muted: '#425D50', soft: '#B6D2C2', green: '#CEE982', bright: '#235342',
-  error: '#7A3027', errorPaper: '#F9E1D8', code: '#13241D', codeLine: '#BDDAC8',
-};
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function colorPalette(t: AppPalette) {
+  return {
+    page: t.page,
+    ink: t.ink,
+    white: t.ink,
+    paper: t.surface,
+    rule: t.line,
+    depth: t.depth,
+    muted: t.muted,
+    soft: t.muted,
+    green: t.accent,
+    accentDepth: t.accentDepth,
+    onAccent: t.onAccent,
+    selected: t.selected,
+    bright: t.accentInk,
+    error: t.danger,
+    errorPaper: t.dangerSoft,
+    code: codeColors.bg,
+    codeInk: codeColors.ink,
+    codeLine: codeColors.muted,
+    codeRule: codeColors.line,
+    codeMark: codeColors.keyword,
+  };
+}
+type ColorPalette = ReturnType<typeof colorPalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const color = colorPalette(palette);
+    return { color, styles: makeStyles(color) };
+  }, [palette]);
+}
 const messages = {
   parentheses: 'Komutu çalıştırmak için sonuna () ekle.',
   syntax: 'Python bu satırı okuyamadı. Parantezleri ve satır sonunu kontrol et.',
@@ -29,6 +59,8 @@ const messages = {
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'Consolas, monospace' });
 
 export default function FarmScreen() {
+  const { color, styles } = useThemed();
+  const { mode } = useAppTheme();
   const { width } = useWindowDimensions();
   const wide = width >= 920;
   const { completeDemo, session } = useSession();
@@ -108,17 +140,11 @@ export default function FarmScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.page}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.page}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.shell}>
-          <View style={styles.top}>
-            <Action accessibilityLabel="Oyunlar" onPress={() => router.canGoBack() ? router.back() : router.replace('/oyunlar')} style={styles.inline}>
-              <Feather name="arrow-left" size={18} color={color.white} />
-              <Copy style={styles.nav}>Oyunlar</Copy>
-            </Action>
-            <Copy style={styles.nav}>CodeBuddy</Copy>
-          </View>
           <Copy accessibilityRole="header" style={[styles.title, wide && styles.titleWide]}>Hayvan Çiftliği</Copy>
           <View style={[styles.workspace, wide && styles.wide]}>
             <View style={[styles.show, wide && styles.showWide]}>
@@ -164,7 +190,7 @@ export default function FarmScreen() {
               </View>
               <View style={styles.controls}>
                 <Action accessibilityLabel="Kodu çalıştır" onPress={start} disabled={!!active} style={styles.run}>
-                  <Feather name="play" size={19} color={color.ink} />
+                  <Feather name="play" size={19} color={color.onAccent} />
                   <Copy style={styles.runText}>{active ? 'Bakım sürüyor' : 'Bakımı başlat'}</Copy>
                 </Action>
                 <Action accessibilityLabel="Başlangıç koduna dön" onPress={() => edit(farmStarter)} disabled={!!active} style={styles.reset}>
@@ -191,11 +217,10 @@ export default function FarmScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (color: ColorPalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
   scroll: { paddingHorizontal: 16, paddingBottom: 34 },
   shell: { width: '100%', maxWidth: 1200, alignSelf: 'center' },
-  top: { minHeight: 54, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderColor: color.bright },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
   nav: { color: color.white, fontSize: 15, fontFamily: fonts.extraBold },
   title: { color: color.white, fontFamily: fonts.black, fontSize: 34, lineHeight: 42, letterSpacing: -.85, marginTop: 18, marginBottom: 14 },
@@ -204,36 +229,40 @@ const styles = StyleSheet.create({
   wide: { flexDirection: 'row', alignItems: 'flex-start' },
   show: { minWidth: 0 },
   showWide: { flex: 1.52 },
-  scene: { borderRadius: 14, overflow: 'hidden', backgroundColor: color.bright },
-  feedback: { color: color.white, backgroundColor: color.bright, paddingHorizontal: 13, paddingVertical: 9, fontSize: 14, lineHeight: 20, fontFamily: fonts.bold },
+  scene: { borderRadius: 18, overflow: 'hidden', backgroundColor: '#235342', borderWidth: 1, borderColor: color.rule,
+    borderBottomWidth: 5, borderBottomColor: color.depth },
+  feedback: { color: color.onAccent, backgroundColor: color.green, paddingHorizontal: 13, paddingVertical: 9, fontSize: 14, lineHeight: 20, fontFamily: fonts.bold },
   feedbackError: { color: color.error, backgroundColor: color.errorPaper },
-  feedbackWon: { color: color.ink, backgroundColor: color.green },
+  feedbackWon: { color: color.bright, backgroundColor: color.selected },
   checkHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 11, marginBottom: 5 },
   checkTitle: { color: color.white, fontFamily: fonts.extraBold, fontSize: 17 },
   count: { color: color.soft, fontFamily: fonts.bold, fontVariant: ['tabular-nums'], fontSize: 15 },
   checklist: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   task: { flexGrow: 1, flexBasis: 63, minHeight: 38, paddingHorizontal: 6, paddingVertical: 5, flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 6, borderWidth: 1, borderColor: color.bright },
-  activeTask: { backgroundColor: color.bright, borderColor: color.green },
+    alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 12, borderWidth: 1, borderColor: color.rule,
+    backgroundColor: color.paper },
+  activeTask: { backgroundColor: color.selected, borderColor: color.green },
   taskText: { color: color.white, fontFamily: fonts.bold, fontSize: 12, lineHeight: 16, flexShrink: 1 },
-  editor: { minWidth: 0, backgroundColor: color.paper, overflow: 'hidden', borderRadius: 14 },
+  editor: { minWidth: 0, backgroundColor: color.paper, overflow: 'hidden', borderRadius: 18, borderWidth: 1, borderColor: color.rule,
+    borderBottomWidth: 5, borderBottomColor: color.depth },
   editorWide: { flex: 1 },
   editorHead: { paddingHorizontal: 14, paddingVertical: 10, gap: 5 },
   filename: { fontFamily: mono, color: color.ink, fontSize: 15 },
   language: { fontFamily: fonts.extraBold, color: color.bright, fontSize: 13 },
   help: { color: color.muted, fontSize: 15, lineHeight: 22 },
   code: { flexDirection: 'row', borderWidth: 2, borderColor: color.code, backgroundColor: color.code },
-  codeFocused: { borderColor: color.bright },
-  gutter: { width: 33, paddingTop: 10, borderRightWidth: 1, borderColor: color.bright },
+  codeFocused: { borderColor: color.codeMark },
+  gutter: { width: 33, paddingTop: 10, borderRightWidth: 1, borderColor: color.codeRule },
   line: { color: color.codeLine, fontFamily: mono, fontSize: 13, lineHeight: 25, textAlign: 'center' },
   badLine: { color: color.error, backgroundColor: color.errorPaper },
-  activeLine: { color: color.ink, backgroundColor: color.green },
-  input: { flex: 1, minWidth: 0, paddingHorizontal: 8, paddingVertical: 10, color: color.white, fontFamily: mono, fontSize: 16, lineHeight: 25,
+  activeLine: { color: color.code, backgroundColor: color.codeMark },
+  input: { flex: 1, minWidth: 0, paddingHorizontal: 8, paddingVertical: 10, color: color.codeInk, fontFamily: mono, fontSize: 16, lineHeight: 25,
     ...Platform.select({ web: { outlineWidth: 0 } }) },
   controls: { flexDirection: 'row', padding: 10, gap: 8 },
-  run: { flex: 1, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: color.green },
-  runText: { color: color.ink, fontFamily: fonts.black, fontSize: 16 },
-  reset: { width: 48, borderWidth: 1, borderColor: color.rule, borderRadius: 8 },
+  run: { flex: 1, minHeight: 48, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: color.green, borderBottomWidth: 4, borderBottomColor: color.accentDepth },
+  runText: { color: color.onAccent, fontFamily: fonts.black, fontSize: 16 },
+  reset: { width: 48, borderWidth: 1, borderColor: color.rule, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   hint: { borderTopWidth: 1, borderColor: color.rule, paddingHorizontal: 14 },
   hintCopy: { color: color.muted, fontSize: 14, lineHeight: 21, paddingBottom: 10 },
 });

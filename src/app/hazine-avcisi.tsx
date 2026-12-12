@@ -3,7 +3,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ArcadeButton, ArcadeScreen, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
+import { ArcadeButton, ArcadeScreen, Sprite, arcadeArt, useArcadeStyles, scoreLine } from '../components/Arcade';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { useGameLesson } from '../components/LessonIntro';
 import { LiveCodeStrip } from '../components/LiveCodeStrip';
@@ -28,6 +28,7 @@ function atDistance(angle: number, distance: number, aspect: number): Point {
 }
 
 export default function TreasureGame() {
+  const s = useArcadeStyles();
   const lesson = useGameLesson('ilk-kod', TREASURE_GAME_ID);
   const { completeDemo, completed, isLesson } = lesson;
   const [items, setItems] = useState(arrangeLoot);
@@ -42,7 +43,6 @@ export default function TreasureGame() {
   const [bonus, setBonus] = useState(false);
   const [question, setQuestion] = useState(false);
   const [answered, setAnswered] = useState(false);
-  const [questionIndex, setQuestionIndex] = useState(0);
   const [message, setMessage] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
   const hud = useGameCodeHud('degiskenler');
@@ -118,7 +118,6 @@ export default function TreasureGame() {
     setItems(arrangeLoot());
     setAttempts(0);
     setScore(0);
-    setQuestionIndex((value) => live ? value + 1 : value);
     setBonus(false);
     setAnswered(false);
     setMessage('');
@@ -135,8 +134,8 @@ export default function TreasureGame() {
   return <ArcadeScreen title="Hazine Avcısı"
     instruction={`${hud.meta.label} · Kanca sallanırken doğru anı yakala.`} accent={accent}>
     <View style={s.bar}>
-      {scoreLine('Ganimet', score + ' / ' + targetScore, accent)}
-      {scoreLine('Kalan kanca', Math.max(0, limit - attempts), '#ecf7ee')}
+      {scoreLine('Ganimet', score + ' / ' + targetScore)}
+      {scoreLine('Kalan kanca', Math.max(0, limit - attempts))}
     </View>
     <View style={[s.stage, styles.mine]} onLayout={({ nativeEvent }) => setLayout(nativeEvent.layout)}>
       <Image source={earth} contentFit="fill" style={styles.earth} accessible={false} />

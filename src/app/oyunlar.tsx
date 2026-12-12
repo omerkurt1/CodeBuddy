@@ -8,8 +8,8 @@ import { useReducedLessonMotion } from '../components/LessonIntro';
 import { LessonTrack } from '../components/LessonTrack';
 import { SiteFooter } from '../components/SiteFooter';
 import { StoreHome } from '../components/StoreHome';
-import { ThemeToggle } from '../components/ThemeToggle';
-import { Action, Copy, ErrorMessage, Wordmark } from '../components/ui';
+import { SiteHeader, type SiteTab } from '../components/SiteHeader';
+import { Action, Copy } from '../components/ui';
 import { DIFFICULTY_GAMES, galleryByRoute, type GalleryRoute } from '../data/gallery';
 import { lessonIds, type LessonId } from '../data/lessonIds';
 import { lessons } from '../data/lessons';
@@ -55,7 +55,7 @@ function homePalette(t: AppPalette) {
   };
 }
 
-type StoreTab = 'vitrin' | 'rota' | 'siralama';
+type StoreTab = SiteTab;
 
 function openLesson(id: LessonId) {
   if (id === 'ilk-kod') router.push({ pathname: '/hazine-avcisi', params: { lesson: id } });
@@ -68,13 +68,12 @@ export default function LibraryScreen() {
   const { sekme } = useLocalSearchParams<{ sekme?: string }>();
   const reduced = useReducedLessonMotion();
   const [tabOverride, setTab] = useState<StoreTab | null>(null);
-  const tab: StoreTab = tabOverride ?? (sekme === 'siralama' ? 'siralama' : 'vitrin');
+  const tab: StoreTab = tabOverride ?? (sekme === 'siralama' || sekme === 'rota' ? sekme : 'vitrin');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [pendingGame, setPendingGame] = useState<{ route: GalleryRoute; title: string } | null>(null);
   const [leaderboard, setLeaderboard] = useState<ClassLeaderboard | null>(null);
   const [masteryList, setMasteryList] = useState<ConceptMastery[]>([]);
-  const [error, setError] = useState('');
-  const { session, logout, getLeaderboard, getAllConceptMastery } = useSession();
+  const { session, getLeaderboard, getAllConceptMastery } = useSession();
   const { palette: theme } = useAppTheme();
   const p = homePalette(theme);
 
@@ -108,11 +107,6 @@ export default function LibraryScreen() {
     frameLine: theme.tileFrameLine,
     thumb: theme.tints.sky,
   };
-  const brandPalette = {
-    ink: p.groundInk,
-    accent: p.accent,
-    onAccent: p.onAccent,
-  };
 
   const treasureCompleted = session.completed_game_ids.includes(TREASURE_GAME_ID);
   const farmCompleted = session.completed_game_ids.includes(FARM_GAME_ID);
@@ -120,7 +114,6 @@ export default function LibraryScreen() {
   const doneLessons = session.completed_lesson_ids;
   const nextLesson = lessonIds.find((id) => !doneLessons.includes(id));
   const pad = Math.round(Math.min(72, Math.max(16, width * 0.04)));
-  const wideHeader = width >= 900;
   const [homeY, setHomeY] = useState(0);
 
   const completion: Partial<Record<GalleryRoute, boolean>> = {
@@ -146,15 +139,6 @@ export default function LibraryScreen() {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
 
-  async function handleLogout() {
-    setError('');
-    try {
-      await logout();
-      router.replace('/giris');
-    } catch {
-      setError('Çıkış yapılamadı. Tekrar deneyebilirsin.');
-    }
-  }
 
 
   function openGame(route: GalleryRoute) {
@@ -162,110 +146,19 @@ export default function LibraryScreen() {
     else router.push(route);
   }
 
-  const tabs = [
-    ['vitrin', 'Ana Sayfa', 'home'],
-    ['rota', 'Dersler', 'book-open'],
-    ['siralama', 'Sıralama', 'award'],
-  ] as const;
-
-  const nav = (
-    <View style={[styles.nav, !wideHeader && styles.navCompact]} accessibilityRole="tablist">
-      {tabs.map(([id, label, icon]) => {
-        const active = tab === id;
-        return (
-          <Action
-            key={id}
-            accessibilityLabel={`${label} sekmesi`}
-            aria-selected={active}
-            accessibilityState={{ selected: active }}
-            focusColor={p.focus}
-            onPress={() => {
-              setTab(id);
-              scroll.current?.scrollTo({ y: 0, animated: false });
-            }}
-            style={[styles.navItem, !wideHeader && styles.navItemCompact, { borderBottomColor: active ? p.accent : 'transparent' }]}
-          >
-            <Feather name={icon} size={16} color={active ? p.accentInk : p.cardMuted} />
-            <Copy style={[styles.navLabel, { color: active ? p.cardInk : p.cardMuted }]}>{label}</Copy>
-          </Action>
-        );
-      })}
-    </View>
-  );
-
   return (
     <SafeAreaView style={[styles.page, { backgroundColor: p.ground }]} testID="galeri-paleti">
       <StatusBar style={theme.statusBar} />
       <ScrollView ref={scroll} contentContainerStyle={styles.scroll} stickyHeaderIndices={[0]}>
-        <View style={[styles.headerBar, { backgroundColor: p.card, borderBottomColor: p.line, paddingHorizontal: pad }]}>
-          <View style={styles.header}>
-            <View style={styles.headerLeft}>
-              <Action focusColor={p.focus} accessibilityLabel="Giriş sayfasına dön" onPress={() => router.replace('/')}>
-                <Wordmark small palette={brandPalette} />
-              </Action>
-              {wideHeader && nav}
-            </View>
-              <View style={styles.headerRight}>
-                {session.auth_mode === 'member' && session.user_name ? (
-                  <View style={[styles.sessionChip, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}>
-                    <Feather name="user" size={15} color={p.accentInk} />
-                    <Copy style={[styles.sessionText, { color: p.cardInk }]}>{session.user_name}</Copy>
-                    <View style={[styles.pointsPill, { backgroundColor: p.pointsBg }]}>
-                      <Copy style={[styles.pointsPillText, { color: p.pointsInk }]}>{session.user_points} p</Copy>
-                    </View>
-                    <Action
-                      focusColor={p.accent} accessibilityLabel="Çıkış Yap"
-                      onPress={() => { void handleLogout(); }}
-                      style={styles.sessionAction}
-                    >
-                      <Copy style={[styles.sessionActionText, { color: p.accentInk }]}>Çıkış</Copy>
-                    </Action>
-                  </View>
-                ) : (
-                  <Action
-                    focusColor={p.focus} accessibilityLabel="Giriş Yap"
-                    onPress={() => router.push('/giris')}
-                    style={[styles.sessionChip, { backgroundColor: p.accent, borderColor: p.accent, borderBottomColor: p.accentDepth }]}
-                    effect="button"
-                    pressedStyle={styles.chipPressed}
-                  >
-                    <Feather name="log-in" size={15} color={p.onAccent} />
-                    <Copy style={[styles.sessionText, { color: p.onAccent }]}>Giriş Yap</Copy>
-                  </Action>
-                )}
-  
-                <Action
-                  focusColor={p.focus} accessibilityLabel="Sınıfına Katıl"
-                  onPress={() => router.push('/sinif')}
-                  style={[styles.sessionChip, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
-                  effect="button"
-                  pressedStyle={styles.chipPressed}
-                >
-                  <Feather name="users" size={15} color={p.accentInk} />
-                  <Copy style={[styles.sessionText, { color: p.cardInk }]}>
-                    {session.class_code ? session.class_code : 'Sınıfına Katıl'}
-                  </Copy>
-                </Action>
-  
-                <Action
-                  focusColor={p.focus} accessibilityLabel="Nasıl keşfederim?"
-                  onPress={() => router.push('/yardim')}
-                  style={[styles.help, { backgroundColor: p.card, borderColor: p.line, borderBottomColor: p.depth }]}
-                  effect="button"
-                  pressedStyle={styles.chipPressed}
-                >
-                  <Feather name="help-circle" size={22} color={p.cardInk} />
-                </Action>
-  
-                <ThemeToggle />
-              </View>
-            </View>
-          {!wideHeader && nav}
-        </View>
+        <SiteHeader
+          active={tab}
+          onTab={(id) => {
+            setTab(id);
+            scroll.current?.scrollTo({ y: 0, animated: false });
+          }}
+        />
 
         <View>
-          {!!error && <View style={{ paddingHorizontal: pad, paddingTop: 12 }}><ErrorMessage message={error} /></View>}
-
           {tab === 'vitrin' && (
             <View onLayout={(event) => setHomeY(event.nativeEvent.layout.y)}>
               <StoreHome
@@ -555,56 +448,8 @@ export default function LibraryScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   scroll: { flexGrow: 1 },
-  headerBar: { borderBottomWidth: 1, zIndex: 10 },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 36, flexShrink: 1 },
-  nav: { flexDirection: 'row', alignItems: 'stretch', gap: 6, alignSelf: 'stretch' },
-  navCompact: { marginTop: -4, marginBottom: 0 },
-  navItemCompact: { minHeight: 50 },
-  navItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    minHeight: 68,
-    paddingTop: 3,
-    paddingHorizontal: 12,
-    borderBottomWidth: 3,
-    borderRadius: 0,
-  },
-  navLabel: { fontFamily: fonts.black, fontSize: 15 },
-  header: {
-    minHeight: 68,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    alignContent: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  headerRight: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  sessionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-  },
-  sessionText: { fontFamily: fonts.bold, fontSize: 14 },
   pointsPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   pointsPillText: { fontFamily: fonts.black, fontSize: 12, fontVariant: ['tabular-nums'] },
-  sessionAction: { minHeight: 36, paddingLeft: 6, justifyContent: 'center' },
-  sessionActionText: { fontFamily: fonts.extraBold, fontSize: 13 },
-  help: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   tabPanel: { gap: 24, paddingTop: 36 },
   primaryCtaPressed: { borderBottomWidth: 2, transform: [{ translateY: 2 }], opacity: 0.96 },
   jumpButton: {

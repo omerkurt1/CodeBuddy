@@ -25,11 +25,19 @@ export type AppPalette = {
   accentInk: string;
   /** Vurgu renginin üstündeki yazı. */
   onAccent: string;
+  /** Karartılmış afiş resmi üstünde öne çıkan ana düğme: zemin, alt kenar ve yazı. */
+  heroButton: string;
+  heroButtonDepth: string;
+  onHeroButton: string;
   focus: string;
   ink: string;
   muted: string;
   /** İlerleme ve başarı. */
   success: string;
+  /** Hata mesajı: yazı, zemin ve kenar. */
+  danger: string;
+  dangerSoft: string;
+  dangerLine: string;
   /** Puan rozetleri: zemin ve yazı. */
   highlightSoft: string;
   highlightInk: string;
@@ -50,38 +58,44 @@ export type AppPalette = {
   statusBar: 'light' | 'dark';
 };
 
-/** Merak: aydınlık tema. Çivit mavisi, kehribar, zümrüt yeşili. */
-const merak: AppPalette = {
-  page: '#F8FAFC',
+/** Orman: aydınlık tema. Yosun yeşili zemin, orman yeşili ve kehribar. */
+const orman: AppPalette = {
+  page: '#F3F6EC',
   surface: '#FFFFFF',
-  hero: '#EEF2FF',
-  line: '#E2E8F0',
-  depth: '#CBD5E1',
-  track: '#E0E7FF',
-  secondary: '#EEF2FF',
-  selected: '#EEF2FF',
-  row: '#F8FAFC',
-  backdrop: 'rgba(15, 23, 42, 0.55)',
-  accent: '#4F46E5',
-  accentDepth: '#3730A3',
-  accentInk: '#4338CA',
+  hero: '#2D6A3E',
+  line: '#D8E2CF',
+  depth: '#C3D1B8',
+  track: '#DCEBD5',
+  secondary: '#DCEBD5',
+  selected: '#DCEBD5',
+  row: '#F3F6EC',
+  backdrop: 'rgba(30, 42, 32, 0.55)',
+  accent: '#2D6A3E',
+  accentDepth: '#1F4D2C',
+  accentInk: '#245A33',
   onAccent: '#FFFFFF',
-  focus: '#4F46E5',
-  ink: '#0F172A',
-  muted: '#475569',
+  heroButton: '#F4B23E',
+  heroButtonDepth: '#B7791F',
+  onHeroButton: '#1E2A20',
+  focus: '#2D6A3E',
+  ink: '#1E2A20',
+  muted: '#4D5C4F',
   success: '#10B981',
-  highlightSoft: '#FEF3C7',
-  highlightInk: '#92400E',
+  danger: '#9E342E',
+  dangerSoft: '#FFF0EF',
+  dangerLine: '#F2C9C6',
+  highlightSoft: '#FCEBC8',
+  highlightInk: '#7A4B00',
   tabCountActive: 'rgba(255, 255, 255, 0.22)',
-  ribbon: '#FBBF24',
-  onRibbon: '#451A03',
-  footer: '#1E1B4B',
-  footerLine: 'rgba(255, 255, 255, 0.12)',
-  footerInk: '#FFFFFF',
-  footerMuted: '#C7D2FE',
-  tints: { sky: '#E0E7FF', mint: '#D1FAE5', peach: '#FCE7F3', butter: '#FEF3C7', neutral: '#F1F5F9' },
+  ribbon: '#F4B23E',
+  onRibbon: '#1E2A20',
+  footer: '#1E2A20',
+  footerLine: 'rgba(243, 246, 236, 0.12)',
+  footerInk: '#F3F6EC',
+  footerMuted: '#C9D6C2',
+  tints: { sky: '#D3ECE6', mint: '#E1EFD8', peach: '#FBE1CC', butter: '#F8EEC3', neutral: '#E8EEDF' },
   tileFrame: 'rgba(255, 255, 255, 0.5)',
-  tileFrameLine: 'rgba(15, 23, 42, 0.06)',
+  tileFrameLine: 'rgba(30, 42, 32, 0.08)',
   shadowOpacity: 0.35,
   statusBar: 'dark',
 };
@@ -102,10 +116,16 @@ const geceKodcusu: AppPalette = {
   accentDepth: '#0E7490',
   accentInk: '#22D3EE',
   onAccent: '#0F172A',
+  heroButton: '#22D3EE',
+  heroButtonDepth: '#0E7490',
+  onHeroButton: '#0F172A',
   focus: '#22D3EE',
   ink: '#F1F5F9',
   muted: '#94A3B8',
   success: '#A3E635',
+  danger: '#FCA5A5',
+  dangerSoft: 'rgba(248, 113, 113, 0.12)',
+  dangerLine: 'rgba(248, 113, 113, 0.4)',
   highlightSoft: 'rgba(232, 121, 249, 0.16)',
   highlightInk: '#F0ABFC',
   tabCountActive: 'rgba(15, 23, 42, 0.18)',
@@ -122,7 +142,7 @@ const geceKodcusu: AppPalette = {
   statusBar: 'light',
 };
 
-export const palettes: Record<ThemeMode, AppPalette> = { light: merak, dark: geceKodcusu };
+export const palettes: Record<ThemeMode, AppPalette> = { light: orman, dark: geceKodcusu };
 
 type ThemeContextValue = {
   mode: ThemeMode;
@@ -147,4 +167,9 @@ export function useAppTheme() {
   const value = useContext(ThemeContext);
   if (!value) throw new Error('useAppTheme, ThemeProvider içinde kullanılmalı.');
   return value;
+}
+
+/** Ortak parçalar için: ThemeProvider dışında da çalışır, o zaman aydınlık temayı döndürür. */
+export function useThemePalette(): AppPalette {
+  return useContext(ThemeContext)?.palette ?? palettes.light;
 }

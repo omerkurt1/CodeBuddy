@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { findInCatalog } from './catalog';
 
 test('a collision opens a short answer, with one Python-based return', async ({ page }, info) => {
   await page.goto('/oyunlar');
-  await page.getByRole('button', { name: 'Bulut Parkuru’nu oyna' }).click();
+  await (await findInCatalog(page, 'Bulut Parkuru’nu oyna')).click();
   await expect(page.getByRole('heading', { name: 'Selam, ben Buddy!' })).toBeVisible();
   await page.getByRole('button', { name: 'Oyuna geç' }).click();
   const stage = page.getByTestId('bulut-stage');

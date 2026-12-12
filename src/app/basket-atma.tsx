@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router } from 'expo-router';
+import { FrameIconButton, GameTopBar } from '../components/GameFrame';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Basket3DCanvas, playBasketSfx } from '../components/Basket3DCanvas';
@@ -25,20 +25,36 @@ import {
 } from '../data/basket3d';
 import { useSession } from '../SessionProvider';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
-const theme = {
-  page: '#101B26',
-  panel: '#1A2B3A',
-  ink: '#F6FAFD',
-  muted: '#B8C9D8',
-  line: '#32485C',
-  accent: '#FFD052',
-  accentInk: '#17212A',
-  orange: '#FF8C32',
-  blue: '#38BDF8',
-  green: '#7CF5A4',
-  pad: '#25394A',
-} as const;
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function themePalette(t: AppPalette) {
+  return {
+    page: t.page,
+    panel: t.surface,
+    ink: t.ink,
+    muted: t.muted,
+    line: t.line,
+    depth: t.depth,
+    accent: t.accent,
+    accentDepth: t.accentDepth,
+    accentInk: t.onAccent,
+    detail: t.ribbon,
+    orange: '#FF8C32',
+    blue: '#38BDF8',
+    green: t.success,
+    pad: t.secondary,
+  };
+}
+type ThemePalette = ReturnType<typeof themePalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const theme = themePalette(palette);
+    return { theme, s: makeStyles(theme) };
+  }, [palette]);
+}
 
 export default function BasketGame() {
   const learning = useArcadeLesson(basketLesson, 'Sahaya çık');
@@ -55,6 +71,8 @@ function BasketCourt({
   remember: () => void;
   paused: boolean;
 }) {
+  const { theme, s } = useThemed();
+  const { mode } = useAppTheme();
   const { addPoints } = useSession();
   const viewport = useWindowDimensions();
   const compact = viewport.width < 520;
@@ -259,30 +277,22 @@ function BasketCourt({
         : 'Mavi Kazandı!';
 
   return (
-    <SafeAreaView style={s.page}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={s.page}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<>
+        <RememberLesson onPress={remember} />
+        <FrameIconButton icon={muted ? 'volume-x' : 'volume-2'} label={muted ? 'Sesi aç' : 'Sesi kapat'} onPress={() => setMuted((v) => !v)} />
+      </>} />
       {review}
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={[s.shell, { width }]}>
           {/* Header */}
           <View style={s.header}>
-            <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.iconBtn}>
-              <Feather name="arrow-left" size={21} color={theme.ink} />
-            </Action>
             <View style={s.heading}>
               <Copy accessibilityRole="header" style={s.title}>Basket Atma</Copy>
               <Copy style={s.subtitle}>{`${hud.meta.label} · 3B FPS Saha`}</Copy>
             </View>
-            <Action
-              accessibilityLabel={muted ? 'Sesi aç' : 'Sesi kapat'}
-              onPress={() => setMuted((v) => !v)}
-              style={s.iconBtn}
-            >
-              <Feather name={muted ? 'volume-x' : 'volume-2'} size={20} color={theme.ink} />
-            </Action>
           </View>
-
-          <RememberLesson onPress={remember} ink={theme.accent} />
 
           {/* 1P / 2P Scoreboard */}
           <View style={s.scoreBar}>
@@ -540,9 +550,9 @@ function snapshotUi(state: BasketMatchState) {
   };
 }
 
-const s = StyleSheet.create({
+const makeStyles = (theme: ThemePalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.page },
-  scroll: { flexGrow: 1, paddingHorizontal: 10, paddingVertical: 10, alignItems: 'center' },
+  scroll: { flexGrow: 1, paddingHorizontal: 10, paddingTop: 16, paddingBottom: 24, alignItems: 'center' },
   shell: { gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBtn: {
@@ -556,7 +566,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   heading: { flex: 1, minWidth: 0 },
-  title: { color: theme.ink, fontFamily: fonts.black, fontSize: 24, lineHeight: 28 },
+  title: { color: theme.ink, fontFamily: fonts.black, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   subtitle: { color: theme.muted, fontSize: 13.5, lineHeight: 18 },
   scoreBar: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   playerCard: {
@@ -595,7 +605,7 @@ const s = StyleSheet.create({
     gap: 2,
   },
   roundText: { color: theme.ink, fontFamily: fonts.black, fontSize: 13 },
-  spotText: { color: theme.accent, fontFamily: fonts.bold, fontSize: 11.5 },
+  spotText: { color: theme.ink, fontFamily: fonts.bold, fontSize: 11.5 },
   stageWrap: { position: 'relative', maxWidth: '100%' },
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -618,14 +628,12 @@ const s = StyleSheet.create({
     alignItems: 'flex-start',
   },
   modeBadge: {
-    backgroundColor: theme.pad,
-    borderWidth: 1,
-    borderColor: theme.line,
+    backgroundColor: theme.detail,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  modeBadgeText: { color: theme.accent, fontFamily: fonts.extraBold, fontSize: 12 },
+  modeBadgeText: { color: '#1E2A20', fontFamily: fonts.black, fontSize: 12 },
   dialogTitle: { color: theme.ink, fontFamily: fonts.black, fontSize: 22, lineHeight: 26 },
   dialogBody: { color: theme.muted, fontSize: 14.5, lineHeight: 21 },
   dialogActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
@@ -635,8 +643,10 @@ const s = StyleSheet.create({
     gap: 7,
     minHeight: 46,
     paddingHorizontal: 16,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: theme.accent,
+    borderBottomWidth: 4,
+    borderBottomColor: theme.accentDepth,
   },
   primaryText: { color: theme.accentInk, fontFamily: fonts.black, fontSize: 14 },
   secondaryBtn: {
@@ -716,8 +726,10 @@ const s = StyleSheet.create({
     gap: 8,
     minHeight: 46,
     paddingHorizontal: 18,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: theme.accent,
+    borderBottomWidth: 4,
+    borderBottomColor: theme.accentDepth,
   },
   shootBtnPressed: { opacity: 0.9, transform: [{ translateY: 2 }] },
   shootBtnText: { color: theme.accentInk, fontFamily: fonts.black, fontSize: 14 },

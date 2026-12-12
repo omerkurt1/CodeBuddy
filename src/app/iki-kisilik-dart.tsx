@@ -2,7 +2,7 @@ import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ArcadeButton, ArcadeScreen, Sprite, arcadeArt, s, scoreLine } from '../components/Arcade';
+import { ArcadeButton, ArcadeScreen, Sprite, arcadeArt, useArcadeStyles, scoreLine } from '../components/Arcade';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { LiveCodeStrip } from '../components/LiveCodeStrip';
 import { useGameCodeHud } from '../components/useGameCodeHud';
@@ -20,6 +20,7 @@ function aim(elapsed: number, round: number) {
 }
 
 export default function DartGame() {
+  const s = useArcadeStyles();
   const { width } = useWindowDimensions();
   const board = Math.min(410, width - 52);
   const [started, setStarted] = useState(false);
@@ -69,7 +70,7 @@ export default function DartGame() {
   return <ArcadeScreen title="İki Kişilik Dart" instruction={`${hud.meta.label} · Nişan doğru yere gelince at.`} accent={accent}>
     <View style={s.bar}>
       {scoreLine(players[0], totals[0], playerColors[0])}
-      {scoreLine('Tur', round + ' / 3', '#f3fbff')}
+      {scoreLine('Tur', round + ' / 3')}
       {scoreLine(players[1], totals[1], playerColors[1])}
     </View>
     <View style={[s.stage, styles.stage]}>

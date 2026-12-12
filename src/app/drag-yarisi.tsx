@@ -2,9 +2,9 @@ import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { FrameIconButton, GameTopBar } from '../components/GameFrame';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
@@ -15,6 +15,7 @@ import { Action, Copy } from '../components/ui';
 import { advanceDrag, answerDrag, distance, dragLesson, newRace, nitroGain, nitroSeconds, opponents, rpm, shift, startRace, type Race } from '../data/dragRace';
 import { playCue, startEngine, tuneEngine } from '../data/demoAudio';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
 const art = {
   background: require('../../assets/drag-race/track.webp'),
@@ -23,10 +24,36 @@ const art = {
   nitro: require('../../assets/drag-race/nitro.webp'),
   smoke: require('../../assets/drag-race/smoke.webp'),
 };
-const c = { page: '#101723', panel: '#1A2535', ink: '#F4F0E7', muted: '#B5C2D2', amber: '#FFC76E', aqua: '#7EF6EC', line: '#435369' };
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function cPalette(t: AppPalette) {
+  return {
+    page: t.page,
+    panel: t.surface,
+    ink: t.ink,
+    muted: t.muted,
+    amber: t.ribbon,
+    accent: t.accent,
+    accentDepth: t.accentDepth,
+    onAccent: t.onAccent,
+    selected: t.selected,
+    aqua: t.accentInk,
+    line: t.line,
+  };
+}
+type CPalette = ReturnType<typeof cPalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const c = cPalette(palette);
+    return { c, s: makeStyles(c) };
+  }, [palette]);
+}
 const dials = Array.from({ length: 17 }, (_, index) => index);
 
 export default function DragRace() {
+  const { c, s } = useThemed();
+  const { mode } = useAppTheme();
   const learning = useArcadeLesson(dragLesson, 'Piste çık');
   const foreground = useGameForeground();
   const { width } = useWindowDimensions();
@@ -139,29 +166,26 @@ export default function DragRace() {
   if (learning.intro) return learning.intro;
   const shownBest = race.phase === 'finish' ? Math.min(best ?? Infinity, race.elapsed) : best;
   return (
-    <SafeAreaView style={s.page}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={s.page}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<>
+        <RememberLesson onPress={remember} />
+        <FrameIconButton icon={sound ? 'volume-2' : 'volume-x'} label={sound ? 'Sesi kapat' : 'Sesi aç'} onPress={() => {
+          if (!sound && active && (race.phase === 'countdown' || race.phase === 'race')) startEngines();
+          if (sound) boost.pause();
+          setSound(!sound);
+        }} />
+        <FrameIconButton icon="rotate-ccw" label="Yarışı sıfırla" onPress={() => restart(round)} />
+      </>} />
       {learning.review}
       <ScrollView scrollEnabled={!gas} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
         <View style={[s.desk, { width: trackWidth }]}>
           <View style={s.header}>
-            <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.headerIcon}>
-              <Feather name="arrow-left" size={22} color={c.ink} />
-            </Action>
             <View style={s.titleWrap}>
               <Copy accessibilityRole="header" style={s.title}>Drag Yarışı</Copy>
               <Copy style={s.subtitle}>{opponents[round].name} · {hud.meta.label}</Copy>
             </View>
-            <Action accessibilityLabel={sound ? 'Sesi kapat' : 'Sesi aç'} onPress={() => {
-              if (!sound && active && (race.phase === 'countdown' || race.phase === 'race')) startEngines();
-              if (sound) boost.pause();
-              setSound(!sound);
-            }} style={s.headerIcon}><Feather name={sound ? 'volume-2' : 'volume-x'} size={19} color={c.ink} /></Action>
-            <Action accessibilityLabel="Yarışı sıfırla" onPress={() => restart(round)} style={s.headerIcon}>
-              <Feather name="rotate-ccw" size={19} color={c.ink} />
-            </Action>
           </View>
-          <RememberLesson onPress={remember} ink={c.aqua} />
           {race.phase === 'ready' && <View style={s.garage}>
             <Action accessibilityLabel="Manuel spor otomobil" accessibilityState={{ selected: !automatic }}
               onPress={() => setRace(newRace('manual'))} style={[s.carChoice, !automatic && s.carSelected]}>
@@ -193,7 +217,7 @@ export default function DragRace() {
                 resetCode(`vites = ${race.gear}`, 'Yarış başlıyor!');
                 setRace(startRace);
               }}>
-                <Feather name="flag" color={c.page} size={18} /><Copy style={s.primaryLabel}>Yarışa başla</Copy>
+                <Feather name="flag" color={c.onAccent} size={18} /><Copy style={s.primaryLabel}>Yarışa başla</Copy>
               </Action>
             </View>}
             {race.phase === 'countdown' && <View pointerEvents="none" style={s.center}>
@@ -262,7 +286,7 @@ export default function DragRace() {
                   pushCode(`vites = ${Math.min(5, race.gear + 1)}`, `${Math.round(race.speed)} km/sa`);
                   setRace((previous) => shift(previous, 1, throttle));
                 }}>
-                <Feather name="chevron-up" size={24} color={c.ink} />
+                <Feather name="chevron-up" size={24} color="#F4F0E7" />
               </Action>
               <View style={s.shifterSlot} pointerEvents="none">
                 <View style={s.shifterStem} />
@@ -273,7 +297,7 @@ export default function DragRace() {
                   pushCode(`vites = ${Math.max(1, race.gear - 1)}`, `${Math.round(race.speed)} km/sa`);
                   setRace((previous) => shift(previous, -1, throttle));
                 }}>
-                <Feather name="chevron-down" size={24} color={c.ink} />
+                <Feather name="chevron-down" size={24} color="#F4F0E7" />
               </Action></>}
               {automatic && <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>}
             </View>
@@ -289,6 +313,7 @@ export default function DragRace() {
 }
 
 function Track({ race, width, height, reduced }: { race: Race; width: number; height: number; reduced: boolean }) {
+  const { s } = useThemed();
   const tile = Math.max(width, height * 1.76);
   const carWidth = Math.min(width * .43, height * .75);
   const carX = width * .53 - carWidth / 2;
@@ -317,14 +342,14 @@ function Track({ race, width, height, reduced }: { race: Race; width: number; he
   </View>;
 }
 
-const s = StyleSheet.create({
+const makeStyles = (c: CPalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: c.page },
   scroll: { alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9 },
   desk: { gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   headerIcon: { width: 46, borderRadius: 12, alignItems: 'center', backgroundColor: c.panel },
   titleWrap: { flex: 1 },
-  title: { color: c.ink, fontFamily: fonts.black, fontSize: 27, lineHeight: 32, letterSpacing: -.5 },
+  title: { color: c.ink, fontFamily: fonts.black, fontSize: 30, lineHeight: 36, letterSpacing: -.6 },
   subtitle: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 13 },
   scene: { borderRadius: 15, backgroundColor: c.panel, overflow: 'hidden' },
   trackShade: { ...StyleSheet.absoluteFill, backgroundColor: '#121E2B2C' },
@@ -339,10 +364,10 @@ const s = StyleSheet.create({
   marker: { position: 'absolute', width: 10, height: 4, marginLeft: -4, borderRadius: 2 },
   markerRival: { top: 4, backgroundColor: c.aqua },
   markerPlayer: { bottom: 4, backgroundColor: c.amber },
-  clock: { backgroundColor: '#111C2CE5', color: c.ink, fontFamily: fonts.black, fontVariant: ['tabular-nums'], paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8, overflow: 'hidden' },
+  clock: { backgroundColor: '#111C2CE5', color: '#F4F0E7', fontFamily: fonts.black, fontVariant: ['tabular-nums'], paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8, overflow: 'hidden' },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, backgroundColor: c.amber, borderRadius: 9 },
-  primaryLabel: { fontFamily: fonts.black, color: c.page, fontSize: 15 },
+  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, minHeight: 46, backgroundColor: c.accent, borderRadius: 14, borderBottomWidth: 4, borderBottomColor: c.accentDepth },
+  primaryLabel: { fontFamily: fonts.black, color: c.onAccent, fontSize: 15 },
   countdown: { color: c.amber, fontFamily: fonts.black, fontSize: 56, textShadowColor: '#111721', textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 12 },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: '#111A27A8', justifyContent: 'center', alignItems: 'center', padding: 10 },
   event: { width: '100%', maxWidth: 362, gap: 7, borderWidth: 1, borderColor: c.aqua, backgroundColor: c.panel, borderRadius: 14, padding: 12 },
@@ -353,22 +378,22 @@ const s = StyleSheet.create({
   code: { color: c.ink, backgroundColor: c.page, borderRadius: 7, padding: 8, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
   garage: { flexDirection: 'row', gap: 6 },
   carChoice: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 5, borderRadius: 9, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 5 },
-  carSelected: { borderColor: c.amber, backgroundColor: '#443421' },
+  carSelected: { borderColor: c.accent, backgroundColor: c.selected },
   garageCar: { width: 56, height: 24 },
   carLabel: { color: c.ink, fontFamily: fonts.black, fontSize: 13 },
   codeOptions: { gap: 4 },
   codeOption: { minHeight: 38, paddingHorizontal: 9, justifyContent: 'center', borderWidth: 1, borderRadius: 8, borderColor: '#AC814B', backgroundColor: '#FFCB79' },
-  optionCode: { color: c.page, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
+  optionCode: { color: c.onAccent, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
   automatic: { color: c.amber, fontFamily: fonts.black, fontSize: 10, textAlign: 'center' },
   options: { flexDirection: 'row', gap: 6 },
-  option: { flex: 1, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: c.amber },
+  option: { flex: 1, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.accent },
   cockpit: { backgroundColor: c.panel, borderRadius: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 9, gap: 5 },
   pedalColumn: { flex: 1, alignItems: 'center' },
   pedal: { height: 110, width: '86%', maxWidth: 133, borderRadius: 13, borderWidth: 2, borderBottomWidth: 7, borderColor: '#68788D', backgroundColor: '#344862', alignItems: 'center', justifyContent: 'center', gap: 8 },
   pedalDown: { backgroundColor: '#1A655C', borderColor: c.aqua, borderBottomWidth: 2, transform: [{ translateY: 3 }] },
   grips: { gap: 4, width: '56%' },
   grip: { height: 3, backgroundColor: c.muted, borderRadius: 2 },
-  controlText: { color: c.ink, fontFamily: fonts.black, fontSize: 17 },
+  controlText: { color: '#F4F0E7', fontFamily: fonts.black, fontSize: 17 },
   instrument: { alignItems: 'center' },
   gauge: { height: 121, width: 121, borderRadius: 61, backgroundColor: c.page, borderColor: c.line, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   tickTurn: { position: 'absolute', width: 112, height: 112, alignItems: 'center' },
@@ -386,7 +411,7 @@ const s = StyleSheet.create({
   shiftReady: { backgroundColor: '#1A655C', borderColor: c.aqua },
   shifterSlot: { minHeight: 25, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6, borderRadius: 6, backgroundColor: '#111C2C' },
   shifterStem: { height: 13, width: 4, backgroundColor: '#B5C2D2', borderRadius: 2 },
-  gear: { color: c.ink, fontFamily: fonts.black, fontSize: 15 },
+  gear: { color: '#F4F0E7', fontFamily: fonts.black, fontSize: 15 },
   hint: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 14, textAlign: 'center' },
   nitroText: { color: c.aqua },
 });

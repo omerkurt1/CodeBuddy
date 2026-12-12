@@ -2,37 +2,50 @@ import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { Image, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SiteFooter } from '../components/SiteFooter';
+import { SiteHeader, usePagePad } from '../components/SiteHeader';
 import { Action, Copy, ErrorMessage } from '../components/ui';
 import { formatClassQrPayload, parseClassQrPayload } from '../data/security';
 import { DEMO_CLASSES } from '../data/storage';
 import { useSession } from '../SessionProvider';
 import { fonts } from '../theme';
+import { useAppTheme, type AppPalette } from '../ThemeProvider';
 
-const p = {
-  ground: '#FFFFFF',
-  stage: '#ABBD98',
-  card: '#ABBD98',
-  line: '#8CA177',
-  depth: '#748960',
-  surfaceInner: '#DCE7D0',
-  inputBg: '#F6FAF1',
-  accent: '#E84C22',
-  accentDepth: '#B53412',
-  accentInk: '#A92D0E',
-  onAccent: '#FFFFFF',
-  groundInk: '#233128',
-  groundMuted: '#4C5E50',
-  cardInk: '#1E2B22',
-  cardMuted: '#334538',
-  focus: '#E84C22',
-  success: '#86E3CE',
-  successInk: '#152E2A',
-} as const;
+/** Sayfanın renk adlarını aktif temaya bağlar. */
+function classPalette(t: AppPalette) {
+  return {
+    ground: t.page,
+    card: t.surface,
+    line: t.line,
+    depth: t.depth,
+    surfaceInner: t.secondary,
+    inputBg: t.page,
+    accent: t.accent,
+    accentDepth: t.accentDepth,
+    accentInk: t.accentInk,
+    onAccent: t.onAccent,
+    groundInk: t.ink,
+    groundMuted: t.muted,
+    cardInk: t.ink,
+    cardMuted: t.muted,
+    focus: t.focus,
+    success: t.selected,
+    successInk: t.accentInk,
+  };
+}
+
+type ClassPalette = ReturnType<typeof classPalette>;
 
 export default function JoinClassScreen() {
+  const { width } = useWindowDimensions();
+  const pad = usePagePad();
+  const { palette: theme } = useAppTheme();
+  const p = useMemo(() => classPalette(theme), [theme]);
+  const s = useMemo(() => makeStyles(p), [p]);
   const { session, joinClass, createClass, leaveClass } = useSession();
   const [codeInput, setCodeInput] = useState('');
   const [newClassName, setNewClassName] = useState('');
@@ -68,7 +81,7 @@ export default function JoinClassScreen() {
     void QRCode.toDataURL(payload, {
       width: 196,
       margin: 1,
-      color: { dark: p.groundInk, light: '#FFFFFF' },
+      color: { dark: '#1E2A20', light: '#FFFFFF' },
     }).then((url) => {
       if (active) setQrState({ code, url });
     }).catch(() => {});
@@ -217,13 +230,13 @@ export default function JoinClassScreen() {
 
   return (
     <SafeAreaView style={s.page}>
-      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
-        <View style={s.container}>
-          <View style={s.topBar}>
-            <Action accessibilityLabel="Oyunlara dön" focusColor={p.focus} onPress={() => router.replace('/oyunlar')} style={s.backBtn}>
-              <Feather name="arrow-left" size={18} color={p.cardInk} />
-              <Copy style={s.backText}>Oyunlar</Copy>
-            </Action>
+      <StatusBar style={theme.statusBar} />
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" stickyHeaderIndices={[0]}>
+        <SiteHeader current="sinif" />
+        <View style={[s.container, { paddingHorizontal: pad }]}>
+          <View style={[s.eyebrow, { backgroundColor: theme.ribbon }]}>
+            <Feather name="users" size={13} color={theme.onRibbon} />
+            <Copy style={[s.eyebrowText, { color: theme.onRibbon }]}>Sınıf yarışı</Copy>
           </View>
 
           <Copy accessibilityRole="header" style={s.title}>Sınıfına Katıl</Copy>
@@ -437,32 +450,20 @@ export default function JoinClassScreen() {
             </View>
           )}
         </View>
+        <SiteFooter pad={pad} width={width} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (p: ClassPalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: p.ground },
-  scroll: { flexGrow: 1, paddingHorizontal: 20, paddingVertical: 18, paddingBottom: 40 },
-  container: { width: '100%', maxWidth: 680, alignSelf: 'center', gap: 12 },
-  topBar: { flexDirection: 'row', alignItems: 'center' },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: p.card,
-    borderWidth: 1.5,
-    borderColor: p.line,
-    borderBottomWidth: 3,
-    borderBottomColor: p.depth,
-  },
-  backText: { fontFamily: fonts.extraBold, fontSize: 14, color: p.cardInk },
-  title: { fontFamily: fonts.black, fontSize: 32, lineHeight: 38, color: p.groundInk, marginTop: 4 },
-  subtitle: { fontSize: 15, lineHeight: 22, color: p.groundMuted, marginBottom: 4 },
+  scroll: { flexGrow: 1 },
+  container: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center', gap: 14, paddingTop: 40, paddingBottom: 56 },
+  eyebrow: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999 },
+  eyebrowText: { fontFamily: fonts.black, fontSize: 12, letterSpacing: 0.3 },
+  title: { fontFamily: fonts.black, fontSize: 40, lineHeight: 46, letterSpacing: -1, color: p.groundInk },
+  subtitle: { fontSize: 17, lineHeight: 26, color: p.groundMuted, marginBottom: 6 },
   noticeBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -470,12 +471,14 @@ const s = StyleSheet.create({
     padding: 14,
     borderRadius: 14,
     backgroundColor: p.success,
+    borderWidth: 1.5,
+    borderColor: p.line,
   },
   noticeText: { flex: 1, fontFamily: fonts.extraBold, fontSize: 14, color: p.successInk },
   sections: { gap: 14 },
   card: {
-    padding: 18,
-    borderRadius: 20,
+    padding: 22,
+    borderRadius: 22,
     backgroundColor: p.card,
     borderWidth: 1.5,
     borderColor: p.line,
@@ -489,7 +492,7 @@ const s = StyleSheet.create({
   activeTitles: { flex: 1, minWidth: 180, gap: 4 },
   activeBadge: { fontFamily: fonts.extraBold, fontSize: 12, color: p.accentInk },
   codeBig: { fontFamily: fonts.black, fontSize: 16, color: p.cardInk },
-  qrBox: { padding: 8, borderRadius: 14, backgroundColor: p.ground },
+  qrBox: { padding: 8, borderRadius: 14, backgroundColor: '#FFFFFF' },
   qrImg: { width: 128, height: 128 },
   rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   primaryBtn: {

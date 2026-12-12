@@ -1,7 +1,8 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { GameTopBar } from '../components/GameFrame';
+import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
@@ -12,6 +13,7 @@ import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
 import { categories, equipPiece, initialOutfit, outfitLayers, wardrobe, type Category, type StudioMode, type WardrobePiece } from '../data/stilAtolyesi';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
 const castle = require('../../assets/stil-atolyesi/castle.webp');
 const lesson = {
@@ -20,12 +22,40 @@ const lesson = {
   examples: ['renkler = ["mavi"]', 'renkler = renkler + ["mor"]', 'print(renkler)\n# ["mavi", "mor"]'],
   captions: ['Listeyi köşeli parantezle yazabilirsin.', '+ işareti ikinci listenin öğelerini ilk listenin sonuna ekler.', 'Önce mavi vardı. Şimdi listede mavi ve mor var.'],
 };
-const colors = {
-  ink: '#211733', soft: '#5B476F', canvas: '#F4ECFB', card: '#FFFBFF', edge: '#D9C5E5',
-  grape: '#592B83', white: '#FFFFFF', runway: '#202441', floor: '#2E3559', blush: '#EED2F1',
-};
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function colorsPalette(t: AppPalette) {
+  return {
+    ink: t.ink,
+    soft: t.muted,
+    canvas: t.page,
+    card: t.surface,
+    edge: t.line,
+    depth: t.depth,
+    grape: t.accentInk,
+    accent: t.accent,
+    accentDepth: t.accentDepth,
+    onAccent: t.onAccent,
+    selected: t.selected,
+    swatch: t.track,
+    white: '#FFFFFF',
+    runway: '#202441',
+    floor: '#2E3559',
+    blush: '#EED2F1',
+  };
+}
+type ColorsPalette = ReturnType<typeof colorsPalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const colors = colorsPalette(palette);
+    return { colors, s: makeStyles(colors) };
+  }, [palette]);
+}
 
 export default function StyleStudio() {
+  const { colors, s } = useThemed();
+  const { mode: themeMode } = useAppTheme();
   const { width } = useWindowDimensions();
   const desktop = width >= 870;
   const learning = useArcadeLesson(lesson, 'Atölyeye geç');
@@ -74,19 +104,14 @@ export default function StyleStudio() {
   const layers = outfitLayers(mode, outfit, angled);
   const worn = Object.values(outfit).filter((item): item is WardrobePiece =>
     !!item && (!dress || (item.slot !== 'top' && item.slot !== 'bottom')));
-  return <SafeAreaView style={s.page}>
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={s.page}>
+    <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
+    <GameTopBar right={<Action accessibilityLabel="Buddy’yle hazırlan" style={s.link} onPress={learning.remember} focusColor={colors.grape}>
+      <Feather name="book-open" color={colors.grape} size={17} />
+      <Copy style={s.linkText}>Buddy’yle hazırlan</Copy>
+    </Action>} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
       <View style={s.layout}>
-        <View style={s.top}>
-          <Action accessibilityLabel="Oyunlar" style={s.link} onPress={() => router.replace('/oyunlar')} focusColor={colors.grape}>
-            <Feather name="arrow-left" color={colors.grape} size={18} />
-            <Copy style={s.linkText}>Oyunlar</Copy>
-          </Action>
-          <Action accessibilityLabel="Buddy’yle hazırlan" style={s.link} onPress={learning.remember} focusColor={colors.grape}>
-            <Feather name="book-open" color={colors.grape} size={17} />
-            <Copy style={s.linkText}>Buddy’yle hazırlan</Copy>
-          </Action>
-        </View>
         <Copy accessibilityRole="header" style={s.title}>{`Stil Atölyesi · ${hud.meta.label}`}</Copy>
         <View style={s.modes}>
           <Action accessibilityState={{ selected: paper }} aria-pressed={paper} style={[s.tab, paper && s.tabOn]} onPress={() => setMode('paper')} focusColor={colors.grape}>
@@ -172,7 +197,7 @@ export default function StyleStudio() {
               <Copy style={s.linkText}>Elbiseyi çıkar</Copy>
             </Action>}
             <Action accessibilityLabel="Kombini tamamla" style={s.primary} onPress={() => setFinished(true)} focusColor={colors.grape}>
-              <Copy style={s.primaryText}>Kombini tamamla</Copy><Feather name="check" size={18} color={colors.white} />
+              <Copy style={s.primaryText}>Kombini tamamla</Copy><Feather name="check" size={18} color={colors.onAccent} />
             </Action>
           </View>}
         </View>
@@ -184,22 +209,23 @@ export default function StyleStudio() {
 
 const desktopPanelWidth = 402;
 
-const s = StyleSheet.create({
+const makeStyles = (colors: ColorsPalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.canvas },
-  scroll: { padding: 14 },
+  scroll: { paddingHorizontal: 14, paddingTop: 20, paddingBottom: 14 },
   layout: { width: '100%', maxWidth: 1120, alignSelf: 'center', gap: 12 },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   link: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 5, gap: 6 },
   linkText: { color: colors.grape, fontFamily: fonts.extraBold, fontSize: 14 },
-  title: { color: colors.ink, fontFamily: fonts.black, fontSize: 39, letterSpacing: -1.3 },
+  title: { color: colors.ink, fontFamily: fonts.black, fontSize: 36, lineHeight: 42, letterSpacing: -1 },
   modes: { flexDirection: 'row', alignSelf: 'flex-start', backgroundColor: colors.card, borderRadius: 26, padding: 4, borderWidth: 1, borderColor: colors.edge },
   tab: { justifyContent: 'center', paddingHorizontal: 13, minHeight: 44, borderRadius: 22 },
-  tabOn: { backgroundColor: colors.grape },
+  tabOn: { backgroundColor: colors.accent },
   tabText: { color: colors.grape, fontFamily: fonts.extraBold, fontSize: 14 },
-  tabTextOn: { color: colors.white },
+  tabTextOn: { color: colors.onAccent },
   workspace: { gap: 14, paddingBottom: 12 },
   workspaceWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  stage: { height: 376, width: '100%', overflow: 'hidden', borderRadius: 24, backgroundColor: colors.blush, borderWidth: 1, borderColor: colors.edge, alignItems: 'center', justifyContent: 'center' },
+  stage: { height: 376, width: '100%', overflow: 'hidden', borderRadius: 24, backgroundColor: colors.blush, borderWidth: 1, borderColor: colors.edge,
+    borderBottomWidth: 5, borderBottomColor: colors.depth, alignItems: 'center', justifyContent: 'center' },
   stageWide: { height: 508, flex: 1, width: undefined },
   stageRunway: { backgroundColor: colors.runway, borderColor: colors.floor },
   paperFloor: { position: 'absolute', top: '77%', left: 0, right: 0, bottom: 0, backgroundColor: '#D6A9DB', borderTopWidth: 3, borderTopColor: '#ECC7ED' },
@@ -213,16 +239,17 @@ const s = StyleSheet.create({
   panelTitle: { fontSize: 28, fontFamily: fonts.black, color: colors.ink },
   categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   category: { minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: colors.edge, paddingHorizontal: 9, backgroundColor: colors.card },
-  categoryOn: { backgroundColor: '#ECDFFB', borderColor: colors.grape },
+  categoryOn: { backgroundColor: colors.selected, borderColor: colors.accent },
   wardrobe: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   look: { width: '31.4%', minWidth: 0, backgroundColor: colors.card, padding: 4, borderWidth: 2, borderColor: colors.edge, borderRadius: 15 },
-  lookOn: { borderColor: colors.grape, backgroundColor: '#ECDFFB' },
-  swatch: { height: 82, borderRadius: 10, alignItems: 'center', overflow: 'hidden', backgroundColor: '#EADDF5' },
+  lookOn: { borderColor: colors.accent, backgroundColor: colors.selected },
+  swatch: { height: 82, borderRadius: 10, alignItems: 'center', overflow: 'hidden', backgroundColor: colors.swatch },
   swatchImage: { width: '88%', height: '88%', alignSelf: 'center', marginTop: 4 },
   badge: { position: 'absolute', right: 4, top: 4 },
   lookLabel: { textAlign: 'center', marginVertical: 6, color: colors.ink, fontFamily: fonts.extraBold, fontSize: 13 },
-  primary: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 14, backgroundColor: colors.grape, borderRadius: 15 },
-  primaryText: { color: colors.white, fontFamily: fonts.extraBold, fontSize: 15 },
+  primary: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 14, backgroundColor: colors.accent, borderRadius: 15,
+    borderBottomWidth: 4, borderBottomColor: colors.accentDepth },
+  primaryText: { color: colors.onAccent, fontFamily: fonts.extraBold, fontSize: 15 },
   shade: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#211733B8', padding: 16 },
   question: { width: '100%', maxWidth: 400, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.edge, borderRadius: 19, padding: 12, gap: 9 },
   questionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { findInCatalog } from './catalog';
 
 test('builds a personal choreography with cards and saves the completed dance', async ({ page, context }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/oyunlar');
-  await page.getByRole('button', { name: 'Dans Kombosu’nu oyna' }).click();
+  await (await findInCatalog(page, 'Dans Kombosu’nu oyna')).click();
   await expect(page.getByRole('heading', { name: 'Dans Kombosu' })).toBeVisible();
   await expect(page.getByRole('textbox')).toHaveCount(0);
   const stage = page.getByRole('img', { name: 'X Bot’un dans sahnesi' });
@@ -60,8 +61,8 @@ test('builds a personal choreography with cards and saves the completed dance', 
   await page.getByRole('button', { name: 'Özete dön' }).click();
   await page.getByRole('button', { name: 'Kapat', exact: true }).click();
   await page.getByRole('button', { name: 'Oyunlar', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Dans Kombosu, tamamlandı. Tekrar oyna' })).toBeVisible();
+  await expect(await findInCatalog(page, 'Dans Kombosu, tamamlandı. Tekrar oyna')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Dans Kombosu, tamamlandı. Tekrar oyna' })).toBeVisible();
+  await expect(await findInCatalog(page, 'Dans Kombosu, tamamlandı. Tekrar oyna')).toBeVisible();
   expect(errors).toEqual([]);
 });

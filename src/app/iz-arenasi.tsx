@@ -1,9 +1,9 @@
 import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { GameTopBar } from '../components/GameFrame';
 import { StatusBar } from 'expo-status-bar';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useMemo, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
@@ -13,6 +13,7 @@ import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
 import { arenaAnswer, arenaColors, arenaLesson, columns, newArena, queueTurn, rows, stepArena, tickMs, type Arena, type Burst, type Trail } from '../data/izArena';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
 const riders = [
   require('../../assets/iz-arena/player.webp'), require('../../assets/iz-arena/amber.webp'),
@@ -20,7 +21,30 @@ const riders = [
 ];
 const scene = { background: require('../../assets/iz-arena/deck.webp'), actor: riders[0] };
 const spark = require('../../assets/iz-arena/spark.webp');
-const c = { page: '#151626', panel: '#24273D', ink: '#F5F3FF', muted: '#BFC8E1', line: '#485170', purple: '#C7B5FF', deck: '#151F37' };
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function cPalette(t: AppPalette) {
+  return {
+    page: t.page,
+    panel: t.surface,
+    ink: t.ink,
+    muted: t.muted,
+    line: t.line,
+    purple: t.accentInk,
+    accent: t.accent,
+    accentDepth: t.accentDepth,
+    onAccent: t.onAccent,
+    deck: '#151F37',
+  };
+}
+type CPalette = ReturnType<typeof cPalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const c = cPalette(palette);
+    return { c, s: makeStyles(c) };
+  }, [palette]);
+}
 const markers = ['Sen', 'Sarı', 'Pembe', 'Yeşil'];
 const gridX = Array.from({ length: columns - 1 }, (_, i) => i + 1);
 const gridY = Array.from({ length: rows - 1 }, (_, i) => i + 1);
@@ -36,6 +60,8 @@ export default function IzArena() {
 }
 
 function ArenaMatch({ active, review, remember }: { active: boolean; review: React.ReactNode; remember: () => void }) {
+  const { c, s } = useThemed();
+  const { mode } = useAppTheme();
   const viewport = useWindowDimensions();
   const [state, setState] = useState(newArena);
   const hud = useGameCodeHud('donguler_kosullar');
@@ -70,16 +96,14 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
   }, [playing, pushCode]);
 
   return (
-    <SafeAreaView style={s.page}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={s.page}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<RememberLesson onPress={remember} />} />
       {review}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={[s.shell, { width }]}>
           <View style={s.header}>
-            <Action accessibilityLabel="Oyunlar" style={s.icon} onPress={() => router.replace('/oyunlar')}>
-              <Feather name="arrow-left" color={c.ink} size={21} />
-            </Action>
             <View style={s.heading}>
               <Copy accessibilityRole="header" style={s.title}>İz Arenası</Copy>
               <Copy style={s.subtitle}>{alive} rakip kaldı</Copy>
@@ -89,7 +113,6 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
               <Copy style={s.lifeText}>{state.life ? '1' : '0'}</Copy>
             </View>
           </View>
-          <RememberLesson onPress={remember} ink={c.purple} />
           <View style={[s.deck, { height }]} testID="iz-deck">
             <Deck bikes={state.bikes} trails={state.trails} bursts={state.bursts} tick={state.tick}
               playing={playing} width={width} height={height} reduced={reduced} />
@@ -112,7 +135,7 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
                 resetCode('if motor_acik: iz_birak()', `${hud.meta.label} mod`);
                 setState((current) => ({ ...current, phase: 'countdown' }));
               }} style={s.primary}>
-                <Feather name="play" size={17} color={c.page} /><Copy style={s.primaryText}>Maçı başlat</Copy>
+                <Feather name="play" size={17} color={c.onAccent} /><Copy style={s.primaryText}>Maçı başlat</Copy>
               </Action>
             </View>}
             {countdown && <View style={s.center} pointerEvents="none">
@@ -129,7 +152,7 @@ function ArenaMatch({ active, review, remember }: { active: boolean; review: Rea
                   resetCode('if motor_acik: iz_birak()', 'Yeni maç');
                   setState({ ...newArena(), phase: 'countdown' });
                 }} style={s.primary}>
-                  <Feather name="rotate-ccw" size={17} color={c.page} /><Copy style={s.primaryText}>Yeniden oyna</Copy>
+                  <Feather name="rotate-ccw" size={17} color={c.onAccent} /><Copy style={s.primaryText}>Yeniden oyna</Copy>
                 </Action>
               </View>
             </View>}
@@ -187,6 +210,7 @@ function fade(trail: Trail, tick: number) {
 }
 
 const Grid = memo(function Grid({ tile }: { tile: number }) {
+  const { s } = useThemed();
   return <>
     {gridX.map((column) => <View key={column} style={[s.gridV, { left: column * tile }]} />)}
     {gridY.map((row) => <View key={row} style={[s.gridH, { top: row * tile }]} />)}
@@ -194,6 +218,7 @@ const Grid = memo(function Grid({ tile }: { tile: number }) {
 });
 
 const NativeTrail = memo(function NativeTrail({ trail, tile, opacity }: { trail: Trail; tile: number; opacity: number }) {
+  const { s } = useThemed();
   const straight = (trail.from + 2) % 4 === trail.to;
   const horizontal = trail.to % 2 === 1;
   const color = arenaColors[trail.id];
@@ -248,6 +273,7 @@ const TrailCanvas = memo(function TrailCanvas({ trails, tick, tile }: { trails: 
 });
 
 const Bike = memo(function Bike({ bike, tile, moving }: { bike: Arena['bikes'][number]; tile: number; moving: boolean }) {
+  const { s } = useThemed();
   const size = tile * 1.83;
   const x = (bike.x + .5) * tile - size / 2;
   const y = (bike.y + .5) * tile - size / 2;
@@ -285,16 +311,17 @@ function Crash({ burst, tile, reduced }: { burst: Burst; tile: number; reduced: 
   }}><Image source={spark} style={StyleSheet.absoluteFill} tintColor={arenaColors[burst.id]} accessible={false} /></Animated.View>;
 }
 
-const s = StyleSheet.create({
+const makeStyles = (c: CPalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: c.page },
   scroll: { alignItems: 'center', paddingHorizontal: 10, paddingVertical: 9 },
   shell: { gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 46, alignItems: 'center', borderRadius: 12, backgroundColor: c.panel },
   heading: { flex: 1 },
-  title: { color: c.ink, fontFamily: fonts.black, fontSize: 28, lineHeight: 32, letterSpacing: -.5 },
+  title: { color: c.ink, fontFamily: fonts.black, fontSize: 30, lineHeight: 36, letterSpacing: -.6 },
   subtitle: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 13 },
-  life: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 10, backgroundColor: c.panel, borderRadius: 12 },
+  life: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 10, backgroundColor: c.panel, borderRadius: 14,
+    borderWidth: 1, borderColor: c.line, borderBottomWidth: 4 },
   lifeText: { color: c.ink, fontFamily: fonts.black, fontSize: 16 },
   deck: { overflow: 'hidden', backgroundColor: c.deck, borderRadius: 14 },
   gridV: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#B7C7FF12' },
@@ -302,8 +329,9 @@ const s = StyleSheet.create({
   beam: { position: 'absolute' },
   nose: { position: 'absolute', alignSelf: 'center', height: 2, borderRadius: 2 },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  primary: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.purple, borderRadius: 10 },
-  primaryText: { color: c.page, fontSize: 16, fontFamily: fonts.black },
+  primary: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', minHeight: 46, backgroundColor: c.accent, borderRadius: 14,
+    borderBottomWidth: 4, borderBottomColor: c.accentDepth },
+  primaryText: { color: c.onAccent, fontSize: 16, fontFamily: fonts.black },
   countdown: { color: c.purple, fontFamily: fonts.black, fontSize: 54, textShadowColor: c.page, textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 12 },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: '#101529AD', alignItems: 'center', justifyContent: 'center', padding: 9 },
   dialog: { width: '100%', maxWidth: 384, padding: 10, gap: 5, backgroundColor: c.panel, borderColor: c.purple, borderWidth: 1, borderRadius: 14 },
@@ -313,7 +341,7 @@ const s = StyleSheet.create({
     fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
   blank: { color: c.purple },
   answers: { flexDirection: 'row', gap: 6 },
-  answer: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 7, backgroundColor: c.purple },
+  answer: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.accent },
   lineup: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 5, paddingHorizontal: 3 },
   rider: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   out: { opacity: .48 },

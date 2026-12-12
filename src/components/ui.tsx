@@ -12,7 +12,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { colors, fonts } from '../theme';
+import { fonts } from '../theme';
+import { useThemePalette } from '../ThemeProvider';
 
 export function Copy({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.copy, style]} />;
@@ -83,6 +84,7 @@ const pressEffect: Record<ActionEffect, ViewStyle> = {
 };
 
 export function Action({ children, style, focusColor, pressedStyle, effect = 'subtle', disabled, ...props }: ActionProps) {
+  const palette = useThemePalette();
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
 
@@ -103,7 +105,7 @@ export function Action({ children, style, focusColor, pressedStyle, effect = 'su
         hovered && !disabled && hoverEffect[effect],
         pressed && pressEffect[effect],
         pressed && pressedStyle,
-        focused && Platform.OS === 'web' && [styles.focused, { outlineColor: focusColor ?? colors.focus }],
+        focused && Platform.OS === 'web' && [styles.focused, { outlineColor: focusColor ?? palette.focus }],
         disabled && styles.disabled,
       ]}
     >
@@ -121,49 +123,68 @@ export function PrimaryButton({
   onPress: () => void;
   busy?: boolean;
 }) {
+  const palette = useThemePalette();
   return (
-    <Action accessibilityLabel={label} onPress={onPress} disabled={busy} style={styles.primary}>
-      {busy ? <ActivityIndicator color={colors.white} /> : <Copy style={styles.primaryLabel}>{label}</Copy>}
-      {!busy && <Feather name="arrow-right" size={20} color={colors.white} />}
+    <Action
+      accessibilityLabel={label}
+      onPress={onPress}
+      disabled={busy}
+      effect="button"
+      focusColor={palette.focus}
+      style={[styles.primary, { backgroundColor: palette.accent, borderBottomColor: palette.accentDepth }]}
+    >
+      {busy ? <ActivityIndicator color={palette.onAccent} /> : <Copy style={[styles.primaryLabel, { color: palette.onAccent }]}>{label}</Copy>}
+      {!busy && <Feather name="arrow-right" size={20} color={palette.onAccent} />}
     </Action>
   );
 }
 
 export function Wordmark({ small = false, palette }: { small?: boolean; palette?: { ink: string; accent: string; onAccent: string } }) {
+  const theme = useThemePalette();
+  const brand = palette ?? theme;
   return (
     <View style={styles.brandRow} accessible accessibilityLabel="CodeBuddy">
-      <View style={[styles.brandBadge, small && styles.smallBrandBadge, palette && { backgroundColor: palette.accent }]}>
-        <Feather name="compass" size={small ? 17 : 20} color={palette?.onAccent ?? colors.sand} />
+      <View style={[styles.brandBadge, small && styles.smallBrandBadge, { backgroundColor: brand.accent }]}>
+        <Feather name="compass" size={small ? 17 : 20} color={brand.onAccent} />
       </View>
-      <Text style={[styles.wordmark, small && styles.smallWordmark, palette && { color: palette.ink }]}>
-        Code<Text style={[styles.brandAccent, palette && { color: palette.accent }]}>Buddy</Text>
+      <Text style={[styles.wordmark, small && styles.smallWordmark, { color: brand.ink }]}>
+        Code<Text style={{ color: brand.accent }}>Buddy</Text>
       </Text>
     </View>
   );
 }
 
 export function LoadingScreen() {
+  const palette = useThemePalette();
   return (
-    <View style={styles.loading}>
+    <View style={[styles.loading, { backgroundColor: palette.page }]}>
       <Wordmark />
-      <ActivityIndicator color={colors.teal} accessibilityLabel="CodeBuddy açılıyor" />
+      <ActivityIndicator color={palette.accent} accessibilityLabel="CodeBuddy açılıyor" />
     </View>
   );
 }
 
 export function ErrorMessage({ message }: { message: string }) {
-  return <Copy accessibilityRole="alert" style={styles.error}>{message}</Copy>;
+  const palette = useThemePalette();
+  return (
+    <Copy
+      accessibilityRole="alert"
+      style={[styles.error, { color: palette.danger, backgroundColor: palette.dangerSoft, borderColor: palette.dangerLine }]}
+    >
+      {message}
+    </Copy>
+  );
 }
 
 const styles = StyleSheet.create({
-  copy: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
+  copy: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25 },
   action: { minHeight: 48, justifyContent: 'center' },
   disabled: { opacity: 0.55 },
   focused: { outlineWidth: 3, outlineStyle: 'solid', outlineOffset: 3 },
   primary: {
     minHeight: 54,
     borderRadius: 14,
-    backgroundColor: colors.teal,
+    borderBottomWidth: 4,
     flexDirection: 'row',
     gap: 12,
     alignItems: 'center',
@@ -171,13 +192,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 14,
   },
-  primaryLabel: { color: colors.white, fontFamily: fonts.extraBold, fontSize: 18, lineHeight: 24 },
+  primaryLabel: { fontFamily: fonts.black, fontSize: 18, lineHeight: 24 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   brandBadge: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: colors.teal,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -186,16 +206,12 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 8,
   },
-  wordmark: { fontFamily: fonts.black, fontSize: 30, letterSpacing: -1.1, color: colors.ink },
+  wordmark: { fontFamily: fonts.black, fontSize: 30, letterSpacing: -1.1 },
   smallWordmark: { fontSize: 24, letterSpacing: -0.9 },
-  brandAccent: { color: colors.teal },
-  loading: { flex: 1, backgroundColor: colors.sand, alignItems: 'center', justifyContent: 'center', gap: 22 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 22 },
   error: {
-    color: colors.error,
-    backgroundColor: colors.errorBackground,
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#F2C9C6',
   },
 });

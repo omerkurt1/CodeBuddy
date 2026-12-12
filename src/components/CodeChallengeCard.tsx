@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { explainPythonLine } from '../data/pythonExplain';
 import {
@@ -11,6 +11,8 @@ import {
 import type { ConceptAttemptResult } from '../data/storage';
 import { useSession } from '../SessionProvider';
 import { fonts } from '../theme';
+import { useThemePalette, type AppPalette } from '../ThemeProvider';
+import { codeColors } from './GameFrame';
 import type { RecordAnswer } from './GameReview';
 import { HighlightedPython } from './LiveCodeStrip';
 import { Action, Copy } from './ui';
@@ -45,22 +47,37 @@ const modeCopy: Record<ChallengeMode, { heading: string; skipLabel: string; pass
   },
 };
 
-const tokens = {
-  card: '#1D2C37',
-  border: '#3C5465',
-  codeBg: '#101B23',
-  ink: '#F6FAFD',
-  muted: '#C2D4E0',
-  accent: '#FFD052',
-  accentInk: '#1A2329',
-  teal: '#86E3CE',
-  tealInk: '#132B27',
-  coral: '#E84C22',
-  coralInk: '#FFFFFF',
-  secondary: '#2B3E4C',
-  goodBg: '#193C35',
-  warnBg: '#3D2721',
-} as const;
+/** Kartın renkleri aktif temadan gelir; kod alanları iki temada da koyu kalır. */
+function challengeTokens(t: AppPalette) {
+  return {
+    card: t.surface,
+    border: t.line,
+    depth: t.depth,
+    codeBg: codeColors.bg,
+    codeBorder: codeColors.line,
+    codeInk: codeColors.ink,
+    codeMuted: codeColors.muted,
+    codeDetail: codeColors.keyword,
+    codeGood: codeColors.number,
+    ink: t.ink,
+    muted: t.muted,
+    accent: t.accent,
+    accentInk: t.onAccent,
+    teal: t.accentInk,
+    secondary: t.secondary,
+    goodBg: t.selected,
+    warnBg: t.dangerSoft,
+  };
+}
+
+type ChallengeTokens = ReturnType<typeof challengeTokens>;
+
+function useChallengeStyles() {
+  const palette = useThemePalette();
+  const tokens = useMemo(() => challengeTokens(palette), [palette]);
+  const s = useMemo(() => makeStyles(tokens), [tokens]);
+  return { tokens, s };
+}
 
 const monoFont = Platform.select({
   ios: 'Menlo',
@@ -89,6 +106,7 @@ export function CodeChallengeCard({
   onResolve: (passed: boolean, attempt?: ConceptAttemptResult) => void;
   onCancel?: () => void;
 }) {
+  const { tokens, s } = useChallengeStyles();
   const { recordConceptResult } = useSession();
   const initialDraft = question.kind === 'debug' || question.kind === 'write' ? question.code : '';
   const [draft, setDraft] = useState(initialDraft);
@@ -423,6 +441,7 @@ export function InStageChallengeOverlay({
   onResolve: (passed: boolean, attempt?: ConceptAttemptResult) => void;
   onCancel?: () => void;
 }) {
+  const { s } = useChallengeStyles();
   return (
     <View style={s.stageOverlay}>
       <ScrollView
@@ -448,7 +467,7 @@ export function InStageChallengeOverlay({
   );
 }
 
-const s = StyleSheet.create({
+const makeStyles = (tokens: ChallengeTokens) => StyleSheet.create({
   stageOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(13, 21, 27, 0.76)',
@@ -474,7 +493,9 @@ const s = StyleSheet.create({
     backgroundColor: tokens.card,
     borderWidth: 1.5,
     borderColor: tokens.border,
-    borderRadius: 16,
+    borderBottomWidth: 4,
+    borderBottomColor: tokens.depth,
+    borderRadius: 18,
     padding: 14,
     gap: 9,
   },
@@ -507,19 +528,19 @@ const s = StyleSheet.create({
     gap: 6,
     backgroundColor: tokens.codeBg,
     borderWidth: 1,
-    borderColor: tokens.border,
+    borderColor: tokens.codeBorder,
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
-  contextText: { color: tokens.accent, fontFamily: fonts.bold, fontSize: 12, flexShrink: 1 },
+  contextText: { color: tokens.codeDetail, fontFamily: fonts.bold, fontSize: 12, flexShrink: 1 },
   prompt: { color: tokens.ink, fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 20 },
   promptCompact: { fontSize: 13.5, lineHeight: 18 },
   codeBlock: {
     backgroundColor: tokens.codeBg,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: tokens.border,
+    borderColor: tokens.codeBorder,
     padding: 10,
     gap: 6,
   },
@@ -534,7 +555,7 @@ const s = StyleSheet.create({
     gap: 8,
   },
   codeHeaderLabel: {
-    color: tokens.muted,
+    color: tokens.codeMuted,
     fontFamily: fonts.extraBold,
     fontSize: 11,
     letterSpacing: 0.4,
@@ -566,7 +587,7 @@ const s = StyleSheet.create({
   codeLineContent: { flex: 1, minWidth: 0 },
   readingLine: {
     marginLeft: 24,
-    color: tokens.teal,
+    color: tokens.codeGood,
     fontFamily: fonts.bold,
     fontSize: 12,
     lineHeight: 16,
@@ -579,18 +600,18 @@ const s = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: tokens.codeBg,
     borderWidth: 1.5,
-    borderColor: tokens.border,
+    borderColor: tokens.codeBorder,
     justifyContent: 'center',
   },
   optionBtnActive: { backgroundColor: tokens.accent, borderColor: tokens.accent },
-  optionText: { color: tokens.ink, fontFamily: monoFont, fontSize: 13.5, fontWeight: '700' },
+  optionText: { color: tokens.codeInk, fontFamily: monoFont, fontSize: 13.5, fontWeight: '700' },
   optionTextActive: { color: tokens.accentInk },
   editorShell: {
     flexDirection: 'row',
     alignItems: 'stretch',
     backgroundColor: tokens.codeBg,
     borderWidth: 1.5,
-    borderColor: tokens.border,
+    borderColor: tokens.codeBorder,
     borderRadius: 10,
     overflow: 'hidden',
   },
@@ -613,9 +634,9 @@ const s = StyleSheet.create({
   },
   input: {
     backgroundColor: tokens.codeBg,
-    color: tokens.ink,
+    color: tokens.codeInk,
     borderWidth: 1.5,
-    borderColor: tokens.border,
+    borderColor: tokens.codeBorder,
     borderRadius: 10,
     minHeight: 42,
     paddingHorizontal: 11,
@@ -672,15 +693,15 @@ const s = StyleSheet.create({
     borderRadius: 8,
     padding: 8,
     borderWidth: 1,
-    borderColor: tokens.border,
+    borderColor: tokens.codeBorder,
   },
   testDiffCell: { flexGrow: 1, minWidth: 85, gap: 2 },
-  testDiffLabel: { color: tokens.muted, fontFamily: fonts.extraBold, fontSize: 11 },
+  testDiffLabel: { color: tokens.codeMuted, fontFamily: fonts.extraBold, fontSize: 11 },
   testDiffActualLabel: { color: '#FFAB70' },
-  testDiffExpectedLabel: { color: tokens.teal },
-  testDiffValue: { color: tokens.ink, fontFamily: monoFont, fontSize: 12.5 },
-  hintsBox: { backgroundColor: tokens.codeBg, borderRadius: 10, padding: 10, gap: 4 },
-  hintText: { color: tokens.muted, fontSize: 13, lineHeight: 18 },
+  testDiffExpectedLabel: { color: tokens.codeGood },
+  testDiffValue: { color: tokens.codeInk, fontFamily: monoFont, fontSize: 12.5 },
+  hintsBox: { backgroundColor: tokens.secondary, borderRadius: 10, padding: 10, gap: 4 },
+  hintText: { color: tokens.codeMuted, fontSize: 13, lineHeight: 18 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   primaryBtn: {
     flexDirection: 'row',

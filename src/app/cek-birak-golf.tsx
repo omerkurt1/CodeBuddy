@@ -1,7 +1,7 @@
 import { GameReviewLink, useGameReview } from '../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { FrameIconButton, GameTopBar, useFrameStyles } from '../components/GameFrame';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
@@ -13,6 +13,7 @@ import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
 import { advanceGolf, courses, golfAim, golfLesson, golfStart, isFullShot, strike, type Point, type Shot } from '../data/golf';
 import { fonts } from '../theme';
+import { useAppTheme } from '../ThemeProvider';
 
 const fields = [
   require('../../assets/golf/green.webp'),
@@ -31,6 +32,8 @@ export default function GolfScreen() {
 }
 
 function GolfCourse({ paused, review, remember }: { paused: boolean; review: React.ReactNode; remember: () => void }) {
+  const f = useFrameStyles();
+  const { mode } = useAppTheme();
   const window = useWindowDimensions();
   const [level, setLevel] = useState(0);
   const [ball, setBall] = useState(() => golfStart(courses[0]));
@@ -38,7 +41,6 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
   const [bests, setBests] = useState<Record<number, number>>({});
   const [questionCount, setQuestionCount] = useState(0);
   const [challenge, setChallenge] = useState<Challenge>();
-  const [remaining, setRemaining] = useState(timerLength);
   const [pull, setPull] = useState<Point>();
   const [keyboardAim, setKeyboardAim] = useState<Shot>();
   const [lastPower, setLastPower] = useState<number>();
@@ -87,7 +89,6 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
   function attempt(shot: Shot) {
     if (!canHit || shot.power < .055) return;
     if (!isFullShot(shot)) { launch(shot); return; }
-    setRemaining(timerLength);
     setResult('');
     setChallenge({ shot, question: questionCount, deadline: questionCount ? Date.now() + timerLength : undefined });
     setQuestionCount(questionCount + 1);
@@ -110,7 +111,6 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
     const deadline = challenge.deadline;
     const tick = setInterval(() => {
       const time = Math.max(0, deadline - Date.now());
-      setRemaining(time);
       if (!time) { clearInterval(tick); expire(); }
     }, 100);
     return () => clearInterval(tick);
@@ -227,25 +227,21 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
   const angle = `${Math.atan2(direction.y, direction.x)}rad` as const;
 
   return (
-    <SafeAreaView style={styles.page}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.page, f.page]}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<>
+        <RememberLesson onPress={remember} disabled={!!challenge || !!pull} />
+        <FrameIconButton icon="rotate-ccw" label="Sahayı baştan oyna" onPress={() => reset(level)} disabled={!!challenge} />
+      </>} />
       {review}
       <ScrollView scrollEnabled={!pull} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={[styles.desk, { width: boardWidth }]}>
-          <RememberLesson onPress={remember} disabled={!!challenge || !!pull} />
-          <View style={styles.toolbar}>
-            <Action onPress={() => router.replace('/oyunlar')} accessibilityLabel="Oyunlar" style={styles.icon}>
-              <Feather name="arrow-left" size={22} color={colors.ink} />
-            </Action>
-            <View style={styles.head}>
-              <Copy accessibilityRole="header" style={styles.title}>Çek Bırak Golf</Copy>
-              <Copy style={styles.subtitle}>{level + 1}/{courses.length} · {hud.meta.label}</Copy>
-            </View>
-            <Action onPress={() => reset(level)} accessibilityLabel="Sahayı baştan oyna" disabled={!!challenge} style={styles.icon}>
-              <Feather name="rotate-ccw" size={20} color={colors.ink} />
-            </Action>
+          <View style={styles.head}>
+            <View style={f.chip}><Copy style={f.onChip}>Saha {level + 1}/{courses.length}</Copy></View>
+            <Copy accessibilityRole="header" style={[styles.title, f.ink]}>Çek Bırak Golf</Copy>
+            <Copy style={[styles.subtitle, f.muted]}>{hud.meta.label}</Copy>
           </View>
-          <View testID="golf-board" style={[styles.board, { height: boardHeight }]}>
+          <View testID="golf-board" style={[styles.board, f.stage, { height: boardHeight }]}>
             <Image source={fields[level]} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <View style={[styles.cup, { width: unit * .42, height: unit * .42, left: (course.hole[0] - .21) * unit, top: (course.hole[1] - .21) * unit }]} />
@@ -289,8 +285,8 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
                 <Copy accessibilityRole="header" style={styles.eventTitle}>Top delikte!</Copy>
                 <Copy style={styles.eventText}>{strokes} vuruş · En iyi {best}</Copy>
                 <GameReviewLink answers={analysis.answers} />
-                <Action style={styles.choice} onPress={() => reset((level + 1) % courses.length)}>
-                  <Copy style={styles.choiceText}>{level + 1 === courses.length ? 'İlk sahaya dön' : 'Sonraki saha'}</Copy>
+                <Action style={[styles.choice, f.primary]} onPress={() => reset((level + 1) % courses.length)}>
+                  <Copy style={[styles.choiceText, f.onPrimary]}>{level + 1 === courses.length ? 'İlk sahaya dön' : 'Sonraki saha'}</Copy>
                 </Action>
                 <Action onPress={() => reset(level)} style={styles.replay}>
                   <Copy style={styles.eventText}>Bu sahayı tekrar oyna</Copy>
@@ -299,14 +295,14 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
             </View>}
           </View>
           <View style={styles.stats}>
-            <Copy style={styles.stat}>Vuruş {strokes}</Copy>
+            <Copy style={[styles.stat, f.ink]}>Vuruş {strokes}</Copy>
             <View style={styles.power}>
-              <Copy style={styles.stat}>Güç %{percent}</Copy>
-              <View style={styles.track}><View style={[styles.fill, { width: `${Math.min(percent, 100)}%` }]} /></View>
+              <Copy style={[styles.stat, f.ink]}>Güç %{percent}</Copy>
+              <View style={[styles.track, f.track]}><View style={[styles.fill, { width: `${Math.min(percent, 100)}%` }]} /></View>
             </View>
-            <Copy style={styles.stat}>En iyi {best ?? '—'}</Copy>
+            <Copy style={[styles.stat, f.ink]}>En iyi {best ?? '—'}</Copy>
           </View>
-          <Copy accessibilityLiveRegion="polite" style={styles.status}>
+          <Copy accessibilityLiveRegion="polite" style={[styles.status, f.muted]}>
             {result || (strokes === 0 && !challenge ? 'Topu tut, geriye çek ve bırak.' : ' ')}
           </Copy>
         </View>
@@ -317,13 +313,13 @@ function GolfCourse({ paused, review, remember }: { paused: boolean; review: Rea
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },
-  scroll: { alignItems: 'center', paddingVertical: 7, paddingHorizontal: 10 },
-  desk: { gap: 8 },
+  scroll: { alignItems: 'center', paddingTop: 16, paddingBottom: 24, paddingHorizontal: 10 },
+  desk: { gap: 10 },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   icon: { alignItems: 'center', width: 42, borderRadius: 10, backgroundColor: colors.panel },
-  head: { alignItems: 'center', flexShrink: 1 },
-  title: { color: colors.ink, fontFamily: fonts.black, fontSize: 25, letterSpacing: -.5, textAlign: 'center' },
-  subtitle: { color: colors.soft, fontFamily: fonts.extraBold, fontSize: 13, textAlign: 'center' },
+  head: { alignItems: 'flex-start', gap: 4 },
+  title: { color: colors.ink, fontFamily: fonts.black, fontSize: 30, lineHeight: 36, letterSpacing: -.6 },
+  subtitle: { color: colors.soft, fontFamily: fonts.extraBold, fontSize: 14 },
   board: { width: '100%', backgroundColor: '#235443', borderRadius: 16, overflow: 'hidden' },
   ballTarget: { position: 'absolute', width: 48, height: 48, borderRadius: 24 },
   cup: { position: 'absolute', borderRadius: 100, borderWidth: 2, borderColor: '#CEE9CC', backgroundColor: colors.black },
@@ -346,7 +342,7 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 14, lineHeight: 21 },
   blank: { color: colors.amber },
   choices: { flexDirection: 'row', gap: 6 },
-  choice: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', minWidth: 46, borderRadius: 8, backgroundColor: colors.amber },
+  choice: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', minWidth: 46, minHeight: 44, borderRadius: 14 },
   choiceText: { color: colors.black, fontFamily: fonts.black, fontSize: 16, paddingHorizontal: 7 },
   replay: { alignItems: 'center', justifyContent: 'center' },
 });

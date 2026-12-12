@@ -10,6 +10,8 @@ import {
   roomStarter, runRail, runRoom, type RailFrame, type RoomFrame, type Run,
 } from '../data/playground';
 import { fonts } from '../theme';
+import { useAppTheme } from '../ThemeProvider';
+import { codeColors, GameTopBar } from './GameFrame';
 import { LessonIntroScreen, RememberLesson, useReducedLessonMotion } from './LessonIntro';
 import { RailStage, RoomStage } from './PlaygroundStage';
 import { Action, Copy } from './ui';
@@ -73,7 +75,10 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
   const running = !!run && cursor < frames.length;
   const analysis = useGameReview(screen === 'game' && !running);
   const duration = reduced ? 100 : game.rail ? 740 : 510;
-  const theme = game.rail ? railColor : roomColor;
+  const { mode, palette } = useAppTheme();
+  // Çerçeve temadan gelir; kod konsolu iki temada da koyu kalır.
+  const theme = { page: palette.page, ink: palette.ink, desk: codeColors.panel, button: palette.accent, buttonDepth: palette.accentDepth,
+    onButton: palette.onAccent };
 
   useEffect(() => {
     if (!running || !run) return;
@@ -114,17 +119,11 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
 
   const stageState = { frames, cursor, round, running, reduced, duration, victory: run?.success === true && !running };
   return (
-    <SafeAreaView style={[styles.page, { backgroundColor: theme.page }]}>
-      <StatusBar style="dark" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.page, { backgroundColor: theme.page }]}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<RememberLesson disabled={running} onPress={() => setScreen('review')} />} />
       <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.wrap}>
-          <View style={styles.toolbar}>
-            <Action onPress={() => router.replace('/oyunlar')} style={styles.link} accessibilityLabel="Oyunlar">
-              <Feather name="arrow-left" size={18} color={theme.ink} />
-              <Copy style={[styles.linkText, { color: theme.ink }]}>Oyunlar</Copy>
-            </Action>
-            <RememberLesson ink={theme.ink} disabled={running} onPress={() => setScreen('review')} />
-          </View>
           <Copy accessibilityRole="header" style={[styles.title, wide && styles.titleWide, { color: theme.ink }]}>{game.title}</Copy>
           <View style={[styles.desk, wide && styles.deskWide]}>
             <View style={[styles.stageColumn, wide && styles.stageWide]}>
@@ -151,9 +150,9 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
                 value={source} onChangeText={setSource} autoCapitalize="none" autoCorrect={false} spellCheck={false}
                 style={styles.editor} selectionColor="#C1DCFF" />
               <View style={styles.controls}>
-                <Action onPress={play} disabled={running} focusColor="#FFFFFF" style={[styles.play, { backgroundColor: theme.button }]}>
-                  <Feather name="play" color={theme.ink} size={18} />
-                  <Copy style={[styles.linkText, { color: theme.ink }]}>{running ? 'Çalışıyor' : 'Çalıştır'}</Copy>
+                <Action onPress={play} disabled={running} focusColor="#FFFFFF" style={[styles.play, { backgroundColor: theme.button, borderBottomColor: theme.buttonDepth }]}>
+                  <Feather name="play" color={theme.onButton} size={18} />
+                  <Copy style={[styles.linkText, { color: theme.onButton }]}>{running ? 'Çalışıyor' : 'Çalıştır'}</Copy>
                 </Action>
                 <Action onPress={() => setHelp((previous) => previous ? 0 : 1)} accessibilityState={{ expanded: help > 0 }}
                   style={styles.help} focusColor="#FFFFFF">
@@ -179,12 +178,10 @@ function GameScreen<T>({ game }: { game: Game<T> }) {
   );
 }
 
-const roomColor = { page: '#F0EEFF', ink: '#292448', desk: '#2B2850', button: '#D7C9FF' };
-const railColor = { page: '#E7F0FC', ink: '#162F54', desk: '#192D4D', button: '#F9D58B' };
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' });
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 36 },
+  scroll: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 36 },
   wrap: { width: '100%', maxWidth: 1240, alignSelf: 'center' },
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
   link: { alignSelf: 'flex-start', alignItems: 'center', flexDirection: 'row', gap: 8 },
@@ -203,16 +200,16 @@ const styles = StyleSheet.create({
   result: { padding: 10, marginTop: 10, borderRadius: 12, fontFamily: fonts.extraBold, lineHeight: 21 },
   success: { color: '#14523D', backgroundColor: '#DCF6E7' },
   error: { color: '#792A2B', backgroundColor: '#FFE7E3' },
-  console: { padding: 15, borderRadius: 14, minWidth: 0, gap: 9 },
+  console: { padding: 15, borderRadius: 18, minWidth: 0, gap: 9 },
   consoleWide: { flex: 1 },
-  consoleTitle: { fontFamily: fonts.black, color: '#FFFFFF', fontSize: 23, lineHeight: 29 },
-  task: { color: '#E4ECFB', fontSize: 15, lineHeight: 21 },
-  editor: { fontFamily: mono, fontSize: 14, lineHeight: 21, minHeight: 132, padding: 11, color: '#F4F7FF',
-    backgroundColor: '#121C30', borderRadius: 10, borderWidth: 1, borderColor: '#8B9CBB', textAlignVertical: 'top' },
+  consoleTitle: { fontFamily: fonts.black, color: codeColors.ink, fontSize: 23, lineHeight: 29 },
+  task: { color: codeColors.muted, fontSize: 15, lineHeight: 21 },
+  editor: { fontFamily: mono, fontSize: 14, lineHeight: 21, minHeight: 132, padding: 11, color: codeColors.ink,
+    backgroundColor: codeColors.bg, borderRadius: 10, borderWidth: 1, borderColor: codeColors.line, textAlignVertical: 'top' },
   solution: { minHeight: 0 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  play: { flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 14, borderRadius: 12 },
+  play: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 48, paddingHorizontal: 16, borderRadius: 14, borderBottomWidth: 4 },
   help: { paddingHorizontal: 8, alignSelf: 'flex-start' },
-  helpText: { color: '#F0F3FF', fontFamily: fonts.extraBold, fontSize: 15, textDecorationLine: 'underline' },
-  hint: { paddingTop: 8, borderTopWidth: 1, borderTopColor: '#8897B8', gap: 4 },
+  helpText: { color: codeColors.ink, fontFamily: fonts.extraBold, fontSize: 15, textDecorationLine: 'underline' },
+  hint: { paddingTop: 8, borderTopWidth: 1, borderTopColor: codeColors.line, gap: 4 },
 });

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  advanceRunner, answerEvent, approach, eventDuration, jumpDuration, railWarningDuration, retrySection,
+  advanceRunner, answerEvent, approach, jumpDuration, railWarningDuration, retrySection,
   runnerLesson, sections, startRunner, steer,
 } from '../data/railRunner';
 import { fonts } from '../theme';
@@ -121,8 +121,6 @@ function Race({ active, review, remember }: { active: boolean; review: React.Rea
   const lift = airborne ? Math.sin(air * Math.PI) * Math.min(height * .16, 121) : 0;
   const sprite = state.phase === 'finish' ? art.actor : airborne ? jump[Math.min(3, Math.floor(air * 4))] : sprint[reduced ? 0 : current % sprint.length];
   const items = state.phase === 'run' || state.phase === 'crash' ? sections[state.section] : [];
-  const seconds = Math.ceil(Math.max(0, eventDuration - state.elapsed) / 1000);
-  const clock = state.phase === 'event' ? Math.max(0, 1 - state.elapsed / eventDuration) : 1;
   const position = (lane: number, depth: number) => width / 2 + lane * width * (.07 + .225 * depth);
   const characterGround = isEvent ? .64 : .83;
   const characterX = position(state.lane, isEvent ? .64 : 1);

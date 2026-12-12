@@ -2,24 +2,58 @@ import { GameReviewLink, reviewExcerpt, useGameReview } from '../components/Game
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Keyboard, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { codeColors, GameTopBar } from '../components/GameFrame';
 import { LessonIntroScreen, RememberLesson } from '../components/LessonIntro';
 import { GreenhouseStage } from '../components/GreenhouseStage';
 import { Action, Copy } from '../components/ui';
 import { greenhouseLesson, greenhousePlants, greenhouseRounds, greenhouseStart, greenhouseStarter, moistureGoal, moistureMax, runGreenhousePython } from '../data/greenhouse';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
 
-const color = {
-  page: '#E9F6EF', paper: '#FBFFFC', ink: '#142F28', muted: '#3A5A4D', line: '#A9CCBC',
-  fern: '#205E49', pale: '#DDF2E8', codeShell: '#1B3733', codeField: '#102723',
-  codeLine: '#80A59B', codeText: '#F3FFF3', focus: '#C3EDCC', sun: '#FFE195', white: '#FFFFFF',
-  error: '#822A24', errorBg: '#FFE4DB', amber: '#785116', water: '#187C9C',
-};
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function colorPalette(t: AppPalette) {
+  return {
+    page: t.page,
+    paper: t.surface,
+    ink: t.ink,
+    muted: t.muted,
+    line: t.line,
+    depth: t.depth,
+    fern: t.accentInk,
+    accent: t.accent,
+    accentDepth: t.accentDepth,
+    onAccent: t.onAccent,
+    pale: t.selected,
+    codeShell: codeColors.panel,
+    codeField: codeColors.bg,
+    codeLine: codeColors.line,
+    codeText: codeColors.ink,
+    focus: codeColors.number,
+    sun: t.ribbon,
+    white: codeColors.ink,
+    error: t.danger,
+    errorBg: t.dangerSoft,
+    amber: t.highlightInk,
+    water: '#187C9C',
+  };
+}
+type ColorPalette = ReturnType<typeof colorPalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const color = colorPalette(palette);
+    return { color, styles: makeStyles(color) };
+  }, [palette]);
+}
 
 export default function GreenhouseScreen() {
+  const { color, styles } = useThemed();
+  const { mode } = useAppTheme();
   const { width } = useWindowDimensions();
   const wide = width >= 990;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -117,17 +151,11 @@ export default function GreenhouseScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.page}>
-      <StatusBar style="dark" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.page}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<RememberLesson onPress={() => setLesson('review')} disabled={running} />} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.wrap}>
-          <View style={styles.toolbar}>
-            <Action accessibilityLabel="Oyunlar" style={styles.back} onPress={() => router.replace('/oyunlar')}>
-              <Feather name="arrow-left" size={18} color={color.fern} />
-              <Copy style={styles.backText}>Oyunlar</Copy>
-            </Action>
-            <RememberLesson onPress={() => setLesson('review')} ink={color.fern} disabled={running} />
-          </View>
           <Copy accessibilityRole="header" style={[styles.title, wide && styles.titleWide]}>Sera Nöbeti</Copy>
           <Copy style={styles.lead}>Üç gün boyunca seraya göz kulak ol. Sulama işini Python’a bırak.</Copy>
           <View accessibilityLabel="Sera turları" style={styles.rounds}>
@@ -182,7 +210,7 @@ export default function GreenhouseScreen() {
                 multiline autoCapitalize="none" autoCorrect={false} spellCheck={false} maxLength={1600} />
               <View style={styles.controls}>
                 <Action accessibilityLabel="3 günü oynat" focusColor={color.focus} disabled={running} onPress={play} style={styles.play}>
-                  <Feather name="play" size={18} color={color.ink} />
+                  <Feather name="play" size={18} color={color.onAccent} />
                   <Copy style={styles.playText}>{running ? 'Sera çalışıyor' : '3 günü oynat'}</Copy>
                 </Action>
                 <Action accessibilityLabel={hint ? 'İpucunu gizle' : 'İpucu'} accessibilityState={{ expanded: hint }}
@@ -207,9 +235,9 @@ export default function GreenhouseScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (color: ColorPalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
-  scroll: { paddingHorizontal: 16, paddingBottom: 38 },
+  scroll: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 38 },
   wrap: { width: '100%', maxWidth: 1300, alignSelf: 'center' },
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, paddingHorizontal: 5, marginBottom: 5 },
@@ -218,13 +246,15 @@ const styles = StyleSheet.create({
   titleWide: { fontSize: 56, lineHeight: 62, letterSpacing: -1.5 },
   lead: { color: color.muted, fontSize: 16, lineHeight: 22, marginTop: 4, marginBottom: 12 },
   rounds: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 13 },
-  round: { backgroundColor: color.paper, borderColor: color.line, borderWidth: 1, paddingHorizontal: 10, borderRadius: 18, minHeight: 40 },
-  roundActive: { backgroundColor: color.fern, borderColor: color.fern },
+  round: { backgroundColor: color.paper, borderColor: color.line, borderWidth: 1, borderBottomWidth: 3, borderBottomColor: color.depth,
+    paddingHorizontal: 12, borderRadius: 18, minHeight: 40 },
+  roundActive: { backgroundColor: color.accent, borderColor: color.accent, borderBottomColor: color.accentDepth },
   roundLabel: { color: color.fern, fontFamily: fonts.extraBold, fontSize: 13, lineHeight: 17 },
-  roundLabelActive: { color: color.white },
+  roundLabelActive: { color: color.onAccent },
   desk: { gap: 15 },
   deskWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  scene: { minWidth: 0, borderRadius: 16, borderColor: color.line, borderWidth: 1, overflow: 'hidden', backgroundColor: color.paper },
+  scene: { minWidth: 0, borderRadius: 18, borderColor: color.line, borderWidth: 1, borderBottomWidth: 5, borderBottomColor: color.depth,
+    overflow: 'hidden', backgroundColor: color.paper },
   sceneWide: { flex: 1.65 },
   sceneHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 5, paddingHorizontal: 12, paddingVertical: 11 },
   day: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
@@ -238,7 +268,7 @@ const styles = StyleSheet.create({
   plantName: { color: color.ink, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 18 },
   moistureText: { color: color.muted, fontFamily: fonts.bold, fontSize: 12, lineHeight: 17, fontVariant: ['tabular-nums'] },
   dry: { color: color.error },
-  console: { minWidth: 0, backgroundColor: color.codeShell, borderRadius: 16, padding: 14, gap: 11 },
+  console: { minWidth: 0, backgroundColor: color.codeShell, borderRadius: 18, padding: 14, gap: 11 },
   consoleWide: { flex: 1, padding: 18 },
   consoleHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 7 },
   consoleTitle: { color: color.white, fontFamily: fonts.black, fontSize: 23, lineHeight: 29, flexShrink: 1 },
@@ -247,9 +277,10 @@ const styles = StyleSheet.create({
     minHeight: 165, padding: 9, fontSize: 13, lineHeight: 21, textAlignVertical: 'top',
     fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  play: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: color.sun, borderRadius: 9, paddingHorizontal: 8 },
-  playText: { color: color.ink, fontFamily: fonts.black, fontSize: 15, lineHeight: 20 },
-  outline: { alignItems: 'center', borderWidth: 1, borderColor: color.codeLine, borderRadius: 9, paddingHorizontal: 10 },
+  play: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: color.accent,
+    borderRadius: 14, borderBottomWidth: 4, borderBottomColor: color.accentDepth, paddingHorizontal: 10 },
+  playText: { color: color.onAccent, fontFamily: fonts.black, fontSize: 15, lineHeight: 20 },
+  outline: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderWidth: 1, borderColor: color.codeLine, borderRadius: 14, paddingHorizontal: 12 },
   outlineText: { color: color.white, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 19 },
   inlineCode: { color: color.white, fontFamily: 'monospace', fontSize: 13 },
   sceneFeedback: { backgroundColor: color.codeShell, padding: 12 },

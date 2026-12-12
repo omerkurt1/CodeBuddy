@@ -1,22 +1,31 @@
 import { GameReviewLink, reviewExcerpt, useGameReview } from '../../components/GameReview';
 import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FarmStage } from '../../components/FarmStage';
+import { codeColors, GameTopBar } from '../../components/GameFrame';
 import { RememberLesson, useLessonFlow, useReducedLessonMotion } from '../../components/LessonIntro';
 import { Action, Copy } from '../../components/ui';
 import { evaluateExercise, exercises, isExercise, lessons, type ExerciseId } from '../../data/lessons';
 import { fonts } from '../../theme';
+import { useAppTheme, type AppPalette } from '../../ThemeProvider';
 
-const colors = { page: '#112B29', ink: '#152F27', text: '#F2FFF5', muted: '#BED8CD', mint: '#D4F091',
-  panel: '#1D3D35', border: '#43675D', editor: '#142820', error: '#FFD1B9', success: '#D8EF9E' };
+/** Sayfa çerçevesi temadan gelir; kod editörü iki temada da koyu kalır. */
+function lessonColors(t: AppPalette) {
+  return { page: t.page, ink: t.ink, muted: t.muted, panel: t.surface, line: t.line, depth: t.depth,
+    selected: t.selected, accent: t.accent, accentDepth: t.accentDepth, accentInk: t.accentInk, onAccent: t.onAccent,
+    error: t.danger, success: t.accentInk };
+}
+type LessonColors = ReturnType<typeof lessonColors>;
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'Consolas, monospace' });
 
 export default function ExerciseRoute() {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => makeStyles(lessonColors(palette)), [palette]);
   if (!id || !isExercise(id)) return (
     <SafeAreaView style={styles.page}><View style={styles.shell}>
       <Copy accessibilityRole="header" style={styles.title}>Ders bulunamadı</Copy>
@@ -28,6 +37,9 @@ export default function ExerciseRoute() {
 
 function ExerciseScreen({ id }: { id: ExerciseId }) {
   const lesson = lessons[id];
+  const { mode, palette } = useAppTheme();
+  const colors = useMemo(() => lessonColors(palette), [palette]);
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const exercise = exercises[id];
   const flow = useLessonFlow(id);
   const { complete, completed } = flow;
@@ -93,16 +105,11 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
 
   if (flow.intro) return flow.intro;
   return (
-    <SafeAreaView style={styles.page}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.page}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<RememberLesson onPress={flow.remember} disabled={playing} />} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.shell}>
-          <View style={styles.top}>
-            <Action accessibilityLabel="Oyunlar" onPress={() => router.canGoBack() ? router.back() : router.replace('/oyunlar')} style={styles.inline}>
-              <Feather name="arrow-left" size={18} color={colors.mint} /><Copy style={styles.nav}>Oyunlar</Copy>
-            </Action>
-            <RememberLesson onPress={flow.remember} disabled={playing} />
-          </View>
           <Copy accessibilityRole="header" style={styles.title}>{lesson.title}</Copy>
           <View style={[styles.layout, wide && styles.wide]}>
             <View style={[styles.visual, wide && styles.visualWide]}>
@@ -131,8 +138,8 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
             </View>
             <View style={[styles.editor, wide && styles.editorWide]}>
               <View style={styles.editHead}>
-                <View style={styles.inline}><Feather name="terminal" size={17} color={colors.mint} /><Copy style={styles.nav}>{exercise.file}</Copy></View>
-                <Copy style={styles.detail}>{exercise.task}</Copy>
+                <View style={styles.inline}><Feather name="terminal" size={17} color={codeColors.keyword} /><Copy style={styles.navCode}>{exercise.file}</Copy></View>
+                <Copy style={styles.detailCode}>{exercise.task}</Copy>
               </View>
               <View style={[styles.code, focused && styles.codeFocus]}>
                 <View aria-hidden style={styles.gutter}>
@@ -145,21 +152,21 @@ function ExerciseScreen({ id }: { id: ExerciseId }) {
               </View>
               <View style={styles.controls}>
                 <Action accessibilityLabel="Kodu çalıştır" onPress={run} disabled={playing} style={styles.run}>
-                  <Feather name="play" size={17} color={colors.ink} /><Copy style={styles.runText}>Kodu çalıştır</Copy>
+                  <Feather name="play" size={17} color={colors.onAccent} /><Copy style={styles.runText}>Kodu çalıştır</Copy>
                 </Action>
                 <Action accessibilityLabel="Başlangıç koduna dön" disabled={playing} onPress={() => { edit(exercise.starter); setHint(0); }}
-                  style={styles.reset}><Feather name="rotate-ccw" size={20} color={colors.mint} /></Action>
+                  style={styles.reset}><Feather name="rotate-ccw" size={20} color={codeColors.ink} /></Action>
               </View>
               <Copy accessibilityRole={result && !playing && !result.passed ? 'alert' : undefined} accessibilityLiveRegion="polite"
                 style={[styles.feedback, success && styles.success]}>{feedback}</Copy>
               <Action disabled={hint === 2} onPress={() => setHint(hint + 1)} style={styles.hint}>
-                <Feather name="help-circle" size={17} color={colors.mint} />
-                <Copy style={styles.nav}>{hint === 0 ? 'İpucu' : 'Bir ipucu daha'}</Copy>
+                <Feather name="help-circle" size={17} color={codeColors.keyword} />
+                <Copy style={styles.navCode}>{hint === 0 ? 'İpucu' : 'Bir ipucu daha'}</Copy>
               </Action>
               {exercise.hints.slice(0, hint).map((tip) => <Copy key={tip} style={styles.tip}>{tip}</Copy>)}
               {!!results && !playing && <GameReviewLink answers={analysis.answers} />}
               {saveFailed && <Action onPress={() => { void flow.complete().then(() => setSaveFailed(false)).catch(() => setSaveFailed(true)); }}
-                style={styles.hint}><Copy style={styles.nav}>İlerlemeyi yeniden kaydet</Copy></Action>}
+                style={styles.hint}><Copy style={styles.navCode}>İlerlemeyi yeniden kaydet</Copy></Action>}
             </View>
           </View>
         </View>
@@ -174,31 +181,37 @@ function showValue(value: unknown) {
   return String(value);
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: LessonColors) => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page }, scroll: { paddingHorizontal: 16, paddingBottom: 28 },
   shell: { width: '100%', maxWidth: 1200, alignSelf: 'center' },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderColor: colors.border },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  nav: { color: colors.text, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 20 },
-  title: { color: colors.text, fontFamily: fonts.black, fontSize: 36, lineHeight: 43, letterSpacing: -.8, marginTop: 17, marginBottom: 12 },
+  nav: { color: colors.ink, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 20 },
+  navCode: { color: codeColors.ink, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 20 },
+  title: { color: colors.ink, fontFamily: fonts.black, fontSize: 36, lineHeight: 43, letterSpacing: -.8, marginTop: 17, marginBottom: 12 },
   layout: { gap: 14 }, wide: { flexDirection: 'row', alignItems: 'flex-start' },
   visual: { minWidth: 0, gap: 7 }, visualWide: { flex: 1.45 },
-  scene: { overflow: 'hidden', borderRadius: 14 }, output: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: 8, backgroundColor: colors.panel, borderRadius: 8 },
-  cases: { flexDirection: 'row', gap: 7 }, case: { flex: 1, alignItems: 'flex-start', padding: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
-  selected: { backgroundColor: colors.panel, borderColor: colors.mint },
-  editor: { minWidth: 0, backgroundColor: colors.panel, borderRadius: 14, overflow: 'hidden' }, editorWide: { flex: 1 },
-  editHead: { padding: 12, gap: 6 }, detail: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  code: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.editor },
-  codeFocus: { borderColor: colors.mint }, gutter: { width: 30, paddingTop: 10, borderRightWidth: 1, borderColor: colors.border },
-  line: { color: colors.muted, fontFamily: mono, fontSize: 12, textAlign: 'center', lineHeight: 24 },
-  marked: { color: colors.ink, backgroundColor: colors.mint },
-  input: { flex: 1, minWidth: 0, color: colors.text, fontFamily: mono, fontSize: 14, lineHeight: 24, padding: 8, paddingVertical: 10,
+  scene: { overflow: 'hidden', borderRadius: 18, borderWidth: 1, borderColor: colors.line, borderBottomWidth: 5, borderBottomColor: colors.depth },
+  output: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: 10, backgroundColor: colors.panel,
+    borderRadius: 12, borderWidth: 1, borderColor: colors.line },
+  cases: { flexDirection: 'row', gap: 8 }, case: { flex: 1, alignItems: 'flex-start', padding: 10, borderWidth: 1, borderColor: colors.line,
+    borderBottomWidth: 4, borderBottomColor: colors.depth, borderRadius: 14, backgroundColor: colors.panel },
+  selected: { backgroundColor: colors.selected, borderColor: colors.accent, borderBottomColor: colors.accentDepth },
+  editor: { minWidth: 0, backgroundColor: codeColors.panel, borderRadius: 18, overflow: 'hidden' }, editorWide: { flex: 1 },
+  editHead: { padding: 14, gap: 6 }, detail: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  detailCode: { color: codeColors.muted, fontSize: 14, lineHeight: 20 },
+  code: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: codeColors.line, backgroundColor: codeColors.bg },
+  codeFocus: { borderColor: codeColors.keyword }, gutter: { width: 30, paddingTop: 10, borderRightWidth: 1, borderColor: codeColors.line },
+  line: { color: codeColors.muted, fontFamily: mono, fontSize: 12, textAlign: 'center', lineHeight: 24 },
+  marked: { color: codeColors.bg, backgroundColor: codeColors.keyword },
+  input: { flex: 1, minWidth: 0, color: codeColors.ink, fontFamily: mono, fontSize: 14, lineHeight: 24, padding: 8, paddingVertical: 10,
     ...Platform.select({ web: { outlineWidth: 0 } }) },
-  controls: { flexDirection: 'row', gap: 7, padding: 9 },
-  run: { flex: 1, backgroundColor: colors.mint, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  runText: { fontFamily: fonts.black, color: colors.ink }, reset: { width: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
-  feedback: { color: colors.text, fontSize: 14, lineHeight: 20, paddingHorizontal: 12, paddingVertical: 8 },
-  success: { color: colors.ink, backgroundColor: colors.success },
+  controls: { flexDirection: 'row', gap: 8, padding: 10 },
+  run: { flex: 1, minHeight: 48, backgroundColor: colors.accent, borderBottomWidth: 4, borderBottomColor: colors.accentDepth,
+    borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  runText: { fontFamily: fonts.black, color: colors.onAccent },
+  reset: { width: 48, borderWidth: 1, borderColor: codeColors.line, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  feedback: { color: codeColors.ink, fontSize: 14, lineHeight: 20, paddingHorizontal: 12, paddingVertical: 8 },
+  success: { color: codeColors.bg, backgroundColor: codeColors.number },
   hint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 7, paddingHorizontal: 12 },
-  tip: { color: colors.muted, fontSize: 14, lineHeight: 19, paddingHorizontal: 12, paddingBottom: 8 },
+  tip: { color: codeColors.muted, fontSize: 14, lineHeight: 19, paddingHorizontal: 12, paddingBottom: 8 },
 });

@@ -10,6 +10,8 @@ import { useSession } from '../SessionProvider';
 import type { LessonId } from '../data/lessonIds';
 import { lessons } from '../data/lessons';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette } from '../ThemeProvider';
+import { GameTopBar } from './GameFrame';
 import { Action, Copy } from './ui';
 import { MenuButton } from './MenuButton';
 import { BuddySprite } from './BuddySprite';
@@ -123,9 +125,11 @@ export function useGameLesson(id: LessonId, legacyId: string) {
   };
 }
 
-export function RememberLesson({ onPress, ink = colors.mint, disabled }: { onPress: () => void; ink?: string; disabled?: boolean }) {
+export function RememberLesson({ onPress, ink: inkOverride, disabled }: { onPress: () => void; ink?: string; disabled?: boolean }) {
+  const p = useThemePalette();
+  const ink = inkOverride ?? p.accentInk;
   return (
-    <Action accessibilityLabel="Konuyu hatırla" onPress={onPress} disabled={disabled} style={styles.link}>
+    <Action accessibilityLabel="Konuyu hatırla" onPress={onPress} disabled={disabled} focusColor={p.focus} style={styles.link}>
       <Feather name="book-open" size={16} color={ink} />
       <Copy style={[styles.linkText, { color: ink }]}>Konuyu hatırla</Copy>
     </Action>
@@ -134,14 +138,15 @@ export function RememberLesson({ onPress, ink = colors.mint, disabled }: { onPre
 
 export function LessonHints({ hints }: { hints: readonly [string, string] }) {
   const [count, setCount] = useState(0);
+  const p = useThemePalette();
   return (
     <View>
-      <Action onPress={() => setCount(count === 2 ? 0 : count + 1)}
+      <Action onPress={() => setCount(count === 2 ? 0 : count + 1)} focusColor={p.focus}
         accessibilityState={{ expanded: count > 0 }} style={styles.link}>
-        <Feather name="help-circle" size={16} color={colors.mint} />
-        <Copy style={styles.linkText}>{['İpucu', 'Bir ipucu daha', 'İpuçlarını gizle'][count]}</Copy>
+        <Feather name="help-circle" size={16} color={p.accentInk} />
+        <Copy style={[styles.linkText, { color: p.accentInk }]}>{['İpucu', 'Bir ipucu daha', 'İpuçlarını gizle'][count]}</Copy>
       </Action>
-      {hints.slice(0, count).map((hint) => <Copy key={hint} style={styles.hint}>{hint}</Copy>)}
+      {hints.slice(0, count).map((hint) => <Copy key={hint} style={[styles.hint, { color: p.muted }]}>{hint}</Copy>)}
     </View>
   );
 }
@@ -162,6 +167,7 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
   nextLabel: string; backLabel: string; enter: () => void; back: () => void; pending?: boolean; saveFailed?: boolean;
 }) {
   const reduced = useReducedLessonMotion();
+  const { palette: theme } = useAppTheme();
   const [step, setStep] = useState(reviewing ? 0 : -1);
   const [writing, setWriting] = useState({ step: -1, lines: 0 });
   const [chalkLoaded] = useFonts(chalkFont);
@@ -219,12 +225,13 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
     primary={greeting || !hasNext} onPress={enter} disabled={pending} style={narrowActions && styles.fullChoice} />;
   const slide = reduced ? undefined : { transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [105, 0] }) }] };
 
-  return <SafeAreaView style={styles.page}>
-    <StatusBar style="dark" />
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.page}>
+    <StatusBar style={theme.statusBar} />
+    <GameTopBar backLabel={backLabel} onBack={back} />
+    <View style={styles.sceneArea}>
     <Image source={classroom.beach} accessible={false} contentFit="cover" style={StyleSheet.absoluteFill}
       testID="lesson-beach" priority="high" />
     <ScrollView contentContainerStyle={styles.scroll}>
-      <MenuButton label={backLabel} icon={reviewing ? 'x' : 'arrow-left'} onPress={back} iconOnly style={styles.close} />
       <View style={styles.stage}>
         <View style={styles.scene}>
           <View style={[styles.board, small && styles.boardSmall, webGlassStyle]} testID="lesson-blackboard">
@@ -286,13 +293,14 @@ export function LessonIntroScreen({ lesson, nextLabel, backLabel, enter, back, p
         </View>
       </View>
     </ScrollView>
+    </View>
   </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.sky },
   scroll: { flexGrow: 1 },
-  close: { marginTop: 6, marginLeft: 12, alignSelf: 'flex-start' },
+  sceneArea: { flex: 1 },
   stage: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 34, paddingBottom: 28, paddingHorizontal: 12 },
   scene: { width: '100%', maxWidth: 1060, position: 'relative' },
   board: { position: 'relative', width: '84%', minHeight: 324, justifyContent: 'center',
@@ -358,6 +366,6 @@ const styles = StyleSheet.create({
   fullChoice: { width: '100%' },
   error: { color: colors.error, fontFamily: fonts.bold, fontSize: 14 },
   link: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 7, minHeight: 48 },
-  linkText: { color: colors.mint, fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 19 },
-  hint: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 7 },
+  linkText: { fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 19 },
+  hint: { fontSize: 14, lineHeight: 20, marginBottom: 7 },
 });

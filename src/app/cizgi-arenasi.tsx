@@ -1,13 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { GameTopBar } from '../components/GameFrame';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
-import { useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
+import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
 import { LiveCodeStrip } from '../components/LiveCodeStrip';
 import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
@@ -15,6 +15,7 @@ import { GameReview, useGameReview } from '../components/GameReview';
 import { advanceFight, answerFight, arenaWidth, botProfiles, canDash, chapters, dashCapacity, enterChapter, fightLesson, fightQuestion, fighterClips, maxHealth, newFight, nextFightWave, specialReward, startWave, waveCount, type FightAnswer, type FightReward, type Move } from '../data/stickFight';
 import { playCue } from '../data/demoAudio';
 import { fonts } from '../theme';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
 const art = {
   skyline: require('../../assets/cizgi-arenasi/background1.webp'),
@@ -32,7 +33,31 @@ const art = {
   spark: require('../../assets/cizgi-arenasi/spark_05.webp'),
   light: require('../../assets/cizgi-arenasi/light_01.webp'),
 };
-const c = { night: '#101B29', panel: '#1B2B3A', text: '#F0FAF8', dim: '#B5CDCB', line: '#435D6A', mint: '#ABE6CD', gold: '#FFD779', red: '#FF9D8A', sky: '#31546B' };
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function cPalette(t: AppPalette) {
+  return {
+    night: t.page,
+    panel: t.surface,
+    text: t.ink,
+    dim: t.muted,
+    line: t.line,
+    mint: t.accentInk,
+    accent: t.accent,
+    onAccent: t.onAccent,
+    gold: t.highlightInk,
+    red: t.danger,
+    sky: '#31546B',
+  };
+}
+type CPalette = ReturnType<typeof cPalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const c = cPalette(palette);
+    return { c, s: makeStyles(c) };
+  }, [palette]);
+}
 const armedFrames = { idle: 18, run: 26, dash: 34, hit: 40, fall: 44 } as const;
 const arenaArt = [
   { sky: '#31546B', floor: '#172937', line: '#8FD7B8', light: '#F5DA9E' },
@@ -54,6 +79,8 @@ export default function CizgiArenasi() {
 }
 
 function FightScreen({ active, review, remember }: { active: boolean; review: ReactNode; remember: () => void }) {
+  const { c, s } = useThemed();
+  const { mode } = useAppTheme();
   const { width, height } = useWindowDimensions();
   const reduced = useReducedLessonMotion();
   const [game, setGame] = useState(newFight);
@@ -176,19 +203,14 @@ function FightScreen({ active, review, remember }: { active: boolean; review: Re
   const actorMargin = spriteSize * .32;
   const x = (position: number) => actorMargin + position / arenaWidth * (stageWidth - actorMargin * 2);
 
-  return <SafeAreaView style={s.page}>
-    <StatusBar style="light" />
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={s.page}>
+    <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+    <GameTopBar right={<RememberLesson onPress={remember} />} />
     {review}
     <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
       <View style={[s.shell, { width: stageWidth }]}>
         <View style={s.top}>
-          <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.iconButton} focusColor={c.mint}>
-            <Feather name="arrow-left" color={c.text} size={21} />
-          </Action>
           <Copy accessibilityRole="header" style={s.heading}>{`Çizgi Arenası · ${hud.meta.label}`}</Copy>
-          <Action accessibilityLabel="Konuyu hatırla" onPress={remember} style={s.iconButton} focusColor={c.mint}>
-            <Feather name="book-open" color={c.mint} size={20} />
-          </Action>
         </View>
         {ended ? <FightReview answers={game.answers} defeated={game.defeated} won={game.phase === 'won'}
           retry={game.phase === 'won' ? begin : changeChapter} /> : <>
@@ -361,6 +383,7 @@ function Actor({ source, rows, firstFrame, variation = 0, x, y, size, facing, cl
   source: number; rows: number; firstFrame?: number; variation?: number; x: number; y: number; size: number; facing: -1 | 1;
   clip: keyof typeof fighterClips; time: number; reduced: boolean; warning?: boolean;
 }) {
+  const { c, s } = useThemed();
   const [first, count] = fighterClips[clip];
   const repeat = clip === 'idle' || clip === 'run';
   const fps = clip === 'punch' || clip === 'punchAlt' || clip === 'hook' ? 20 : clip === 'kick' || clip === 'kickAlt' ? 13 : clip === 'slash' ? 12 : 17;
@@ -381,24 +404,25 @@ function FightButton({ label, note, onPress, primary, disabled, code, icon }: {
   label: string; note?: string; onPress: () => void; primary?: boolean; disabled?: boolean;
   code?: boolean; icon?: 'heart' | 'zap' | 'shield';
 }) {
-  const ink = primary ? c.night : c.text;
+  const { c, s } = useThemed();
+  const ink = primary ? c.onAccent : c.text;
   return <Action onPress={onPress} disabled={disabled} accessibilityLabel={label} focusColor={c.gold}
     style={[s.button, primary && s.primary, code && s.codeButton, note && s.reward]}>
     <View style={s.buttonLine}>
       {icon && <Feather name={icon} size={16} color={ink} />}
       <Copy style={[code ? s.choiceCode : s.buttonText, { color: ink }]}>{label}</Copy>
     </View>
-    {note && <Copy style={[s.body, { color: primary ? c.night : c.dim }]}>{note}</Copy>}
+    {note && <Copy style={[s.body, { color: primary ? c.onAccent : c.dim }]}>{note}</Copy>}
   </Action>;
 }
 
-const s = StyleSheet.create({
+const makeStyles = (c: CPalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: c.night },
-  scroll: { flexGrow: 1, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  scroll: { flexGrow: 1, paddingTop: 16, paddingBottom: 24, alignItems: 'center' },
   shell: { gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   iconButton: { minHeight: 46, minWidth: 46, justifyContent: 'center', alignItems: 'center' },
-  heading: { color: c.text, fontFamily: fonts.black, fontSize: 25 },
+  heading: { color: c.text, fontFamily: fonts.black, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   stage: { borderRadius: 15, overflow: 'hidden', position: 'relative', backgroundColor: c.sky, borderColor: c.line, borderWidth: 1 },
   moon: { position: 'absolute', top: '17%', right: '17%', width: 56, height: 56, borderRadius: 28, backgroundColor: '#F5DA9E' },
   skyline: { position: 'absolute', top: '32%', bottom: '17%', left: 0, right: 0, opacity: .55 },
@@ -431,7 +455,7 @@ const s = StyleSheet.create({
   code: { color: c.gold, fontFamily: 'monospace', fontSize: 15, lineHeight: 20, backgroundColor: c.panel, padding: 8, borderRadius: 6 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   button: { backgroundColor: c.panel, paddingHorizontal: 12, paddingVertical: 8, minHeight: 44, borderRadius: 8, borderColor: c.line, borderWidth: 1, justifyContent: 'center', alignSelf: 'flex-start' },
-  primary: { backgroundColor: c.mint, borderColor: c.mint },
+  primary: { backgroundColor: c.accent, borderColor: c.accent },
   buttonLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   buttonText: { fontFamily: fonts.black, fontSize: 16 },
   codeButton: { flexGrow: 1, alignItems: 'center' },

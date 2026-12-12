@@ -4,7 +4,7 @@ import { useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { ArcadeButton, ArcadeScreen, s } from '../components/Arcade';
+import { ArcadeButton, ArcadeScreen, useArcadeStyles } from '../components/Arcade';
 import { DanceStage, danceFrames } from '../components/DanceStage';
 import { useGameLesson, useReducedLessonMotion } from '../components/LessonIntro';
 import { Action, Copy } from '../components/ui';
@@ -26,6 +26,7 @@ const phraseMs = danceBeatMs * 2;
 type Box = { x: number; y: number; width: number; height: number };
 
 export default function DanceScreen() {
+  const s = useArcadeStyles();
   const { width } = useWindowDimensions();
   const { intro, completed, completeDemo } = useGameLesson('dans-dongusu', DANCE_GAME_ID);
   const [slots, setSlots] = useState<(DanceCommand | undefined)[]>(Array(4).fill(undefined));
@@ -207,7 +208,8 @@ const styles = StyleSheet.create({
   stage: { backgroundColor: '#211b3e', borderColor: '#584771' },
   stageWide: { flex: 1.22, minWidth: 0 },
   live: { backgroundColor: '#292344', paddingVertical: 7, paddingHorizontal: 12, color: '#ebf9f8', fontFamily: fonts.bold },
-  editor: { flex: 1, minWidth: 0, gap: 12 },
+  // Koreografi editörü kod paneli gibi iki temada da koyu kalır.
+  editor: { flex: 1, minWidth: 0, gap: 12, backgroundColor: '#1E2A20', borderRadius: 18, padding: 14 },
   slots: { flexDirection: 'row', gap: 5 },
   slotWrap: { flex: 1, minWidth: 0 },
   slot: { minHeight: 67, justifyContent: 'center', alignItems: 'center', gap: 2, borderRadius: 9, borderWidth: 1,

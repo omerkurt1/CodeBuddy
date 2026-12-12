@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { findInCatalog } from './catalog';
 
 test('two dart players get three turns and separate bonus questions', async ({ page }, info) => {
   await page.goto('/oyunlar');
-  await page.getByRole('button', { name: 'İki Kişilik Dart oyna' }).click();
+  await (await findInCatalog(page, 'İki Kişilik Dart oyna')).click();
   await page.getByRole('button', { name: 'Düelloyu başlat' }).click();
   await page.screenshot({ path: info.outputPath('dart.png') });
   const orange = page.getByRole('button', { name: 'Turuncu atsın' });
@@ -27,7 +28,7 @@ test('two dart players get three turns and separate bonus questions', async ({ p
 
 test('basket accepts a swipe and grants a sixth shot for correct Python', async ({ page, context }, info) => {
   await page.goto('/oyunlar');
-  await page.getByRole('button', { name: 'Basket Atma oyna' }).click();
+  await (await findInCatalog(page, 'Basket Atma oyna')).click();
   const court = page.getByTestId('basket-court');
   const size = (await court.boundingBox())!;
   const x = size.x + size.width * .26;

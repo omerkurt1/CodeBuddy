@@ -3,7 +3,6 @@ import Feather from '@expo/vector-icons/Feather';
 import { useAudioPlayer } from 'expo-audio';
 import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -17,6 +16,8 @@ import { Action, Copy } from '../components/ui';
 import { advanceDuck, cloudLesson, ground, newDuckRun, obstacleBottom, requestJump, reviveDuck, routes, sceneHeight, type Runner } from '../data/bulutParkuru';
 import { playCue } from '../data/demoAudio';
 import { fonts } from '../theme';
+import { useAppTheme } from '../ThemeProvider';
+import { GameTopBar, useFrameColors, useFrameStyles } from '../components/GameFrame';
 
 const art = {
   forest: require('../../assets/bulut-parkuru/forest.webp'),
@@ -48,6 +49,9 @@ export default function BulutParkuru() {
 }
 
 function DuckRun({ active, review, remember }: { active: boolean; review: React.ReactNode; remember: () => void }) {
+  const f = useFrameStyles();
+  const fc = useFrameColors();
+  const { mode } = useAppTheme();
   const viewport = useWindowDimensions();
   const [game, setGame] = useState(newDuckRun);
   const hud = useGameCodeHud('tur_donusumu');
@@ -103,31 +107,28 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
   }, [playing, pushCode, hud.difficulty]);
 
   return (
-    <SafeAreaView style={s.page}>
-      <StatusBar style="dark" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={[s.page, f.page]}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<RememberLesson onPress={remember} />} />
       {review}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={[s.shell, { width }]}>
           <View style={s.top}>
-            <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.back}>
-              <Feather name="arrow-left" size={22} color={c.ink} />
-            </Action>
-            <Copy accessibilityRole="header" style={s.title}>Bulut Parkuru</Copy>
-            <View style={s.stars} accessibilityLabel={`${game.stars.length} yıldız`}>
+            <Copy accessibilityRole="header" style={[s.title, f.ink]}>Bulut Parkuru</Copy>
+            <View style={[s.stars, f.secondary]} accessibilityLabel={`${game.stars.length} yıldız`}>
               <Image source={art.star} style={s.starIcon} accessible={false} />
-              <Copy style={s.starNumber}>{game.stars.length}</Copy>
+              <Copy style={[s.starNumber, f.ink]}>{game.stars.length}</Copy>
             </View>
           </View>
           {game.phase === 'ready' && <View style={s.routes}>
             {routes.map(({ name }, index) => <Action key={name} accessibilityLabel={name}
               accessibilityState={{ selected: index === game.route }} onPress={() => setGame(newDuckRun(index))}
-              style={[s.route, index === game.route && s.routeActive]}>
-              <Copy style={s.routeLabel}>{name}</Copy>
+              style={[s.route, f.secondary, index === game.route && f.selected]}>
+              <Copy style={[s.routeLabel, f.ink]}>{name}</Copy>
             </Action>)}
           </View>}
-          <RememberLesson onPress={remember} ink={c.blue} />
-          <View style={[s.stage, { height }]} testID="bulut-stage">
+          <View style={[s.stage, f.stage, { height }]} testID="bulut-stage">
             {Platform.OS === 'web' ? <Canvas game={game} width={width} height={height} logicalWidth={logicalWidth}
               reduced={reduced} ready={setLoaded} failed={setLoadError} /> : <NativeScene game={game} width={width} logicalWidth={logicalWidth} reduced={reduced} />}
             <View pointerEvents="none" style={s.progress} testID="bulut-progress" accessibilityRole="progressbar"
@@ -163,8 +164,8 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
                   : <Action onPress={() => {
                     resetCode('kosu = True', `${hud.meta.label} parkur`);
                     setGame({ ...newDuckRun(game.route), phase: 'run' });
-                  }} style={s.primary}>
-                    <Feather name="play" size={18} color={c.ink} /><Copy style={s.actionLabel}>Koşuya başla</Copy>
+                  }} style={[s.primary, f.primary]}>
+                    <Feather name="play" size={18} color={fc.onAccent} /><Copy style={[s.actionLabel, f.onPrimary]}>Koşuya başla</Copy>
                   </Action>}
             </View>}
             {game.phase === 'revive' && <View style={s.center} pointerEvents="none">
@@ -175,26 +176,26 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
                 <Copy accessibilityRole="header" style={s.dialogTitle}>{game.phase === 'won' ? 'Finişe ulaştın!' : 'Koşu bitti'}</Copy>
                 <Copy style={s.body}>{game.wrong ? 'int() ile metni tam sayıya çevirebilirsin.' : `${game.stars.length} / ${layout.stars.length} yıldız topladın.`}</Copy>
                 <GameReviewLink answers={analysis.answers} codeLog={hud.liveEntries} />
-                {game.phase === 'won' && game.route + 1 < routes.length && <Action style={s.primary}
+                {game.phase === 'won' && game.route + 1 < routes.length && <Action style={[s.primary, f.primary]}
                   onPress={() => { analysis.reset(); setGame(newDuckRun(game.route + 1)); }}>
-                  <Copy style={s.actionLabel}>Sonraki parkur</Copy>
+                  <Copy style={[s.actionLabel, f.onPrimary]}>Sonraki parkur</Copy>
                 </Action>}
-                <Action style={s.primary} onPress={() => { analysis.reset(); setGame({ ...newDuckRun(game.route), phase: 'run' }); }}>
-                  <Feather name="rotate-ccw" size={17} color={c.ink} /><Copy style={s.actionLabel}>Yeniden oyna</Copy>
+                <Action style={[s.primary, f.primary]} onPress={() => { analysis.reset(); setGame({ ...newDuckRun(game.route), phase: 'run' }); }}>
+                  <Feather name="rotate-ccw" size={17} color={fc.onAccent} /><Copy style={[s.actionLabel, f.onPrimary]}>Yeniden oyna</Copy>
                 </Action>
               </View>
             </View>}
           </View>
           <View style={s.bottom}>
             <View style={s.instructions}>
-              <Copy style={s.instruction}>{Platform.OS === 'web' ? 'Dokun veya Boşluk tuşuna bas.' : 'Zıplamak için ekrana dokun.'}</Copy>
-              <Copy style={s.life}>{game.spent ? 'Ekstra can kullanıldı' : '1 geri dönüş hakkı'}</Copy>
+              <Copy style={[s.instruction, f.ink]}>{Platform.OS === 'web' ? 'Dokun veya Boşluk tuşuna bas.' : 'Zıplamak için ekrana dokun.'}</Copy>
+              <Copy style={[s.life, f.muted]}>{game.spent ? 'Ekstra can kullanıldı' : '1 geri dönüş hakkı'}</Copy>
             </View>
             <Action accessibilityLabel="Zıpla" disabled={!playing} onPress={() => {
               pushCode('zipla()', 'Engel geçişi');
               setGame(requestJump);
-            }} style={s.jump}>
-              <Feather name="arrow-up" size={17} color={c.white} /><Copy style={s.jumpText}>Zıpla</Copy>
+            }} style={[s.jump, f.primary]}>
+              <Feather name="arrow-up" size={17} color={fc.onAccent} /><Copy style={[s.jumpText, f.onPrimary]}>Zıpla</Copy>
             </Action>
           </View>
         </View>
@@ -306,26 +307,26 @@ function NativeScene({ game, width, logicalWidth, reduced }: { game: Runner; wid
 
 const s = StyleSheet.create({
   routes: { flexDirection: 'row', gap: 5 },
-  route: { flex: 1, paddingHorizontal: 5, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.white, justifyContent: 'center', alignItems: 'center' },
+  route: { flex: 1, paddingHorizontal: 5, paddingVertical: 7, borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.white, justifyContent: 'center', alignItems: 'center' },
   routeActive: { backgroundColor: c.peach, borderColor: '#997331' },
   routeLabel: { color: c.ink, fontFamily: fonts.black, textAlign: 'center', fontSize: 12 },
 
   page: { flex: 1, backgroundColor: c.page },
-  scroll: { alignItems: 'center', paddingHorizontal: 11, paddingVertical: 10 },
+  scroll: { alignItems: 'center', paddingHorizontal: 11, paddingTop: 16, paddingBottom: 24 },
   shell: { gap: 10 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   back: { width: 46, alignItems: 'center', borderRadius: 12, backgroundColor: c.white },
-  title: { flex: 1, fontFamily: fonts.black, color: c.ink, fontSize: 25, lineHeight: 31, letterSpacing: -.6 },
-  stars: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 9, backgroundColor: c.white, borderRadius: 10 },
+  title: { flex: 1, fontFamily: fonts.black, color: c.ink, fontSize: 30, lineHeight: 36, letterSpacing: -.6 },
+  stars: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: c.white, borderRadius: 14 },
   starIcon: { width: 19, height: 19 },
   starNumber: { color: c.ink, fontFamily: fonts.black, fontSize: 16 },
-  stage: { overflow: 'hidden', borderRadius: 15, backgroundColor: '#88DBF3' },
+  stage: { overflow: 'hidden', borderRadius: 18, backgroundColor: '#88DBF3' },
   clip: { overflow: 'hidden' },
   progress: { position: 'absolute', left: 12, right: 12, top: 11, height: 4, backgroundColor: '#16374F54', borderRadius: 4, overflow: 'hidden' },
   completion: { height: '100%', backgroundColor: c.peach },
   center: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignItems: 'center' },
   status: { color: c.ink, fontFamily: fonts.black, backgroundColor: c.white, borderRadius: 10, padding: 9 },
-  primary: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderRadius: 10, backgroundColor: c.peach },
+  primary: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, paddingHorizontal: 16, minHeight: 46, borderRadius: 14 },
   actionLabel: { color: c.ink, fontFamily: fonts.black, fontSize: 16 },
   shade: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignItems: 'center', padding: 9, backgroundColor: '#15345040' },
   dialog: { width: '100%', maxWidth: 320, padding: 11, gap: 5, backgroundColor: c.white, borderRadius: 13, borderWidth: 1, borderColor: c.line },
@@ -341,6 +342,6 @@ const s = StyleSheet.create({
   instruction: { color: c.ink, fontFamily: fonts.extraBold, fontSize: 14 },
   life: { color: c.inkSoft, fontSize: 13 },
   jump: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    minHeight: 50, paddingHorizontal: 13, backgroundColor: c.blue, borderRadius: 11 },
+    minHeight: 50, paddingHorizontal: 18, borderRadius: 14 },
   jumpText: { color: c.white, fontSize: 16, fontFamily: fonts.black },
 });

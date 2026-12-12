@@ -1,7 +1,8 @@
 import Feather from '@expo/vector-icons/Feather';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { FrameIconButton, GameTopBar } from '../components/GameFrame';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CodeChallengeCard } from '../components/CodeChallengeCard';
@@ -34,19 +35,35 @@ import {
 } from '../data/questionBank';
 import { fonts } from '../theme';
 import { useSession } from '../SessionProvider';
+import { useAppTheme, useThemePalette, type AppPalette } from '../ThemeProvider';
 
-const theme = {
-  page: '#18242C',
-  panel: '#23333E',
-  ink: '#F8FAFC',
-  muted: '#C3D3DF',
-  line: '#3D5363',
-  accent: '#FFD052',
-  accentInk: '#1E252B',
-  drift: '#E84C22',
-  driftInk: '#FFFFFF',
-  pad: '#2D414F',
-} as const;
+/** Sahne dışındaki çerçeve renkleri temadan gelir; oyunun kendi renkleri sabit kalır. */
+function themePalette(t: AppPalette) {
+  return {
+    page: t.page,
+    panel: t.surface,
+    ink: t.ink,
+    muted: t.muted,
+    line: t.line,
+    depth: t.depth,
+    accent: t.accent,
+    accentDepth: t.accentDepth,
+    accentInk: t.onAccent,
+    accentText: t.accentInk,
+    drift: '#E84C22',
+    driftInk: '#FFFFFF',
+    pad: t.secondary,
+  };
+}
+type ThemePalette = ReturnType<typeof themePalette>;
+
+function useThemed() {
+  const palette = useThemePalette();
+  return useMemo(() => {
+    const theme = themePalette(palette);
+    return { theme, s: makeStyles(theme) };
+  }, [palette]);
+}
 
 export default function CargoScreen() {
   const { zorluk } = useLocalSearchParams<{ zorluk?: string }>();
@@ -74,6 +91,8 @@ function PaperRouteGame({
   remember: () => void;
   initialDifficulty: GameDifficulty;
 }) {
+  const { theme, s } = useThemed();
+  const { mode } = useAppTheme();
   const { addPoints } = useSession();
   const rewardedRef = useRef(false);
   const viewport = useWindowDimensions();
@@ -300,37 +319,28 @@ function PaperRouteGame({
   }, [ended, ui.score, addPoints]);
 
   return (
-    <SafeAreaView style={s.page}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['bottom', 'left', 'right']} style={s.page}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      <GameTopBar right={<>
+        <RememberLesson onPress={remember} />
+        <FrameIconButton icon={muted ? 'volume-x' : 'volume-2'} label={muted ? 'Sesi aç' : 'Sesi kapat'} onPress={() => setMuted((v) => !v)} />
+      </>} />
       {Platform.OS === 'web' && (
-        <style>{`[role="button"]:focus-visible { outline: 3px solid ${theme.accent}; outline-offset: 2px; }`}</style>
+        <style>{`[role="button"]:focus-visible { outline: 3px solid ${theme.accentText}; outline-offset: 2px; }`}</style>
       )}
       {review}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
           <View style={[s.shell, { width: '100%', maxWidth: width }]}>
             <View style={s.header}>
-              <Action accessibilityLabel="Oyunlar" style={s.iconBtn} onPress={() => router.replace('/oyunlar')}>
-                <Feather name="arrow-left" color={theme.ink} size={21} />
-              </Action>
-
               <View style={s.heading}>
                 <Copy accessibilityRole="header" style={s.title}>Mahalle Kargo</Copy>
                 <Copy style={s.subtitle}>Bisikletle drift at, 7 posta kutusuna gazete fırlat.</Copy>
               </View>
-
-              <Action
-                accessibilityLabel={muted ? 'Sesi aç' : 'Sesi kapat'}
-                style={s.iconBtn}
-                onPress={() => setMuted((v) => !v)}
-              >
-                <Feather name={muted ? 'volume-x' : 'volume-2'} color={theme.ink} size={20} />
-              </Action>
             </View>
 
             <View style={s.topMeta}>
               <View style={s.metaLeft}>
-                <RememberLesson onPress={remember} ink={theme.accent} />
                 <View style={s.skillPill}>
                   <Copy style={s.skillPillText}>
                     {`${difficultyMeta(difficulty).label} · ${difficultyMeta(difficulty).short}`}
@@ -530,6 +540,7 @@ function HoldButton({
   compact?: boolean;
   onChange: (down: boolean) => void;
 }) {
+  const { theme, s } = useThemed();
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
@@ -571,9 +582,9 @@ function snapshotUi(state: RouteState) {
   };
 }
 
-const s = StyleSheet.create({
+const makeStyles = (theme: ThemePalette) => StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.page },
-  scroll: { flexGrow: 1, width: '100%', paddingVertical: 12, paddingHorizontal: 10, alignItems: 'center' },
+  scroll: { flexGrow: 1, width: '100%', paddingTop: 16, paddingBottom: 24, paddingHorizontal: 10, alignItems: 'center' },
   shell: { gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBtn: {
@@ -587,12 +598,12 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   heading: { flex: 1, minWidth: 0 },
-  title: { color: theme.ink, fontFamily: fonts.black, fontSize: 24, lineHeight: 28 },
+  title: { color: theme.ink, fontFamily: fonts.black, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   subtitle: { color: theme.muted, fontSize: 14, lineHeight: 19 },
   topMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   metaLeft: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   skillPill: { backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  skillPillText: { color: theme.accent, fontFamily: fonts.extraBold, fontSize: 12 },
+  skillPillText: { color: theme.accentText, fontFamily: fonts.extraBold, fontSize: 12 },
   boostBtn: {
     flexDirection: 'row',
     alignItems: 'center',

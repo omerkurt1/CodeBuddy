@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { findInCatalog } from './catalog';
 
 test('the farm renders all five animals and saves the repaired morning routine', async ({ page }, testInfo) => {
   await page.goto('/oyunlar', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Hayvan Çiftliği’ni oyna' }).click();
+  await (await findInCatalog(page, 'Hayvan Çiftliği’ni oyna')).click();
   await expect(page.getByRole('heading', { name: 'Hayvan Çiftliği' })).toBeVisible();
   for (const name of ['hen', 'chick', 'sheep', 'cow', 'duck']) {
     const image = page.getByTestId('farm-' + name).locator('img').first();
@@ -20,7 +21,7 @@ test('the farm renders all five animals and saves the repaired morning routine',
   await expect(page.getByRole('button', { name: 'Oyun özeti', exact: true })).toBeVisible();
   await expect(page.getByText('4 / 4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Oyunlar', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Hayvan Çiftliği, tamamlandı. Tekrar oyna' })).toBeVisible();
+  await expect(await findInCatalog(page, 'Hayvan Çiftliği, tamamlandı. Tekrar oyna')).toBeVisible();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('button', { name: 'Hayvan Çiftliği, tamamlandı. Tekrar oyna' })).toBeVisible();
+  await expect(await findInCatalog(page, 'Hayvan Çiftliği, tamamlandı. Tekrar oyna')).toBeVisible();
 });

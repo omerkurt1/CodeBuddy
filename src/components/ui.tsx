@@ -18,14 +18,71 @@ export function Copy({ style, ...props }: TextProps) {
   return <Text {...props} style={[styles.copy, style]} />;
 }
 
+/**
+ * Fare üstüne gelince ve basılınca nasıl tepki verileceği.
+ * subtle: hafif soluklaşma (bağlantılar, sekmeler). button: hafif yükselir, basınca içeri çöker.
+ * lift: oyun kartları gibi bloklar yumuşakça büyür.
+ */
+export type ActionEffect = 'subtle' | 'button' | 'lift' | 'none';
+
 type ActionProps = Omit<PressableProps, 'style' | 'children'> & {
   style?: StyleProp<ViewStyle>;
   focusColor?: string;
   pressedStyle?: StyleProp<ViewStyle>;
+  effect?: ActionEffect;
   children: ReactNode;
 };
 
-export function Action({ children, style, focusColor, pressedStyle, disabled, ...props }: ActionProps) {
+/**
+ * Odak çerçevesi yalnızca klavyeyle gezinirken görünür; fareyle tıklayınca çıkmaz.
+ * Tarayıcının son giriş türünü (tuş ya da işaretçi) burada takip ederiz.
+ */
+let keyboardModality = false;
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  window.addEventListener('keydown', (event) => {
+    if (!event.metaKey && !event.altKey && !event.ctrlKey) keyboardModality = true;
+  }, true);
+  window.addEventListener('pointerdown', () => { keyboardModality = false; }, true);
+}
+
+/** Web'de durum değişimleri anında değil yumuşak bir geçişle olur. */
+const smooth = (Platform.OS === 'web'
+  ? {
+    transitionProperty: 'transform, opacity, box-shadow, filter, background-color, border-color',
+    transitionDuration: '200ms',
+    transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  }
+  : {}) as ViewStyle;
+
+const hoverEffect: Record<ActionEffect, ViewStyle> = {
+  none: {},
+  subtle: { opacity: 0.8 },
+  button: {
+    transform: [{ translateY: -2 }],
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    ...(Platform.OS === 'web' ? ({ filter: 'brightness(1.06)' } as ViewStyle) : {}),
+  },
+  lift: {
+    transform: [{ scale: 1.035 }],
+    zIndex: 2,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+  },
+};
+
+const pressEffect: Record<ActionEffect, ViewStyle> = {
+  none: {},
+  subtle: { opacity: 0.65, transform: [{ scale: 0.98 }] },
+  button: { transform: [{ translateY: 2 }, { scale: 0.97 }], shadowOpacity: 0 },
+  lift: { transform: [{ scale: 0.985 }] },
+};
+
+export function Action({ children, style, focusColor, pressedStyle, effect = 'subtle', disabled, ...props }: ActionProps) {
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
 
@@ -35,15 +92,17 @@ export function Action({ children, style, focusColor, pressedStyle, disabled, ..
       accessibilityRole="button"
       accessibilityState={{ ...props.accessibilityState, disabled: !!disabled }}
       disabled={disabled}
-      onFocus={() => setFocused(true)}
+      onFocus={() => setFocused(Platform.OS !== 'web' || keyboardModality)}
       onBlur={() => setFocused(false)}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
+      onHoverIn={(event) => { setHovered(true); props.onHoverIn?.(event); }}
+      onHoverOut={(event) => { setHovered(false); props.onHoverOut?.(event); }}
       style={({ pressed }) => [
         styles.action,
+        smooth,
         style,
-        hovered && styles.hovered,
-        pressed && (pressedStyle ?? styles.pressed),
+        hovered && !disabled && hoverEffect[effect],
+        pressed && pressEffect[effect],
+        pressed && pressedStyle,
         focused && Platform.OS === 'web' && [styles.focused, { outlineColor: focusColor ?? colors.focus }],
         disabled && styles.disabled,
       ]}
@@ -99,8 +158,6 @@ export function ErrorMessage({ message }: { message: string }) {
 const styles = StyleSheet.create({
   copy: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 25, color: colors.ink },
   action: { minHeight: 48, justifyContent: 'center' },
-  hovered: { opacity: 0.88 },
-  pressed: { opacity: 0.72 },
   disabled: { opacity: 0.55 },
   focused: { outlineWidth: 3, outlineStyle: 'solid', outlineOffset: 3 },
   primary: {

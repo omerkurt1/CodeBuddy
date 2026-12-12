@@ -95,7 +95,7 @@ export function LessonTrack({ palette = defaultTile, ink = colors.ink, muted = c
                   current && styles.cardCurrent,
                 ]}
               >
-                <View style={[styles.thumb, { backgroundColor: colors.tealSoft }]}>
+                <View style={[styles.thumb, { backgroundColor: palette.thumb ?? colors.tealSoft }]}>
                   <Image
                     source={artwork[lesson.world]}
                     accessible={false}

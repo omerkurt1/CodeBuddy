@@ -5,7 +5,7 @@ test('the Python route opens three intros, preserves drafts and saves completed 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/oyunlar', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Öğrenme rotasına git' }).click({ timeout: 45_000 });
+  await page.getByRole('button', { name: 'Derslere git' }).click({ timeout: 45_000 });
   const titles = ['Hazine Avcısı', 'Yem Sayacı', 'Dans Kombosu'];
   const topics = ['İlk Python kodum', 'Değişkenler', 'Hareketleri sırala'];
   await expect(page.getByRole('heading', { name: 'Python öğrenme rotası' })).toBeVisible({ timeout: 45_000 });
@@ -56,7 +56,7 @@ test('the Python route opens three intros, preserves drafts and saves completed 
     await expect(page.getByRole('button', { name: title + ' dersi, tamamlandı' })).toBeVisible();
   }
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Öğrenme rotasına git' }).click();
+  await page.getByRole('button', { name: 'Derslere git' }).click();
   await expect(page.getByLabel('2 ders tamamlandı')).toBeVisible();
   await page.getByRole('button', { name: 'Yem Sayacı dersi, tamamlandı' }).click();
   await page.getByRole('button', { name: 'Oyuna geç' }).click();

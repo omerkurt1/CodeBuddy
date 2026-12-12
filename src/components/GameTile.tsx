@@ -7,6 +7,10 @@ import { Action, Copy } from './ui';
 const tile: {
   paper: string; line: string; ink: string; muted: string; forest: string; focus: string;
   depth?: string; onAccent?: string;
+  /** Saydam oyun resimlerinin arkasındaki çerçeve; renk ve kenar çizgisi. */
+  frame?: string; frameLine?: string;
+  /** Ders küçük resimlerinin zemini. */
+  thumb?: string;
 } = { paper: '#F8FEFC', line: '#C6DDDA', ink: '#142842', muted: '#435E70', forest: '#246F6B', focus: colors.focus };
 
 export type TileColors = typeof tile;
@@ -20,7 +24,7 @@ export function GameTile({ label, title, topic, art, tint, onPress, width, conta
   const concept = sep >= 0 ? topic.slice(sep + 3) : topic;
   const badgeInk = palette.onAccent ?? '#2A0C12';
 
-  return <Action accessibilityLabel={label}
+  return <Action accessibilityLabel={label} effect="lift"
     style={[
       styles.tile,
       {
@@ -35,7 +39,8 @@ export function GameTile({ label, title, topic, art, tint, onPress, width, conta
     focusColor={palette.focus} onPress={onPress}>
     <View style={[styles.picture, { backgroundColor: tint }]}>
       {contain ? (
-        <View style={styles.containFrame}>
+        <View style={[styles.containFrame, palette.frame !== undefined && { backgroundColor: palette.frame },
+          palette.frameLine !== undefined && { borderColor: palette.frameLine }]}>
           <Image source={art} accessible={false} contentFit="contain" style={styles.inset} />
         </View>
       ) : (

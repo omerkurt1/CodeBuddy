@@ -12,6 +12,7 @@ import { Nunito_900Black } from '@expo-google-fonts/nunito/900Black';
 import { LocalSessionProvider } from '../components/LocalSessionProvider';
 import { Copy, LoadingScreen, PrimaryButton, Wordmark } from '../components/ui';
 import { colors, fonts } from '../theme';
+import { ThemeProvider } from '../ThemeProvider';
 
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   return (
@@ -49,39 +50,41 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <LocalSessionProvider>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.sand },
-            animation: reduceMotion ? 'none' : 'fade',
-          }}
-        >
-          <Stack.Screen name="index" options={{ title: 'CodeBuddy — Hoş geldin' }} />
-          <Stack.Screen name="giris" options={{ title: 'CodeBuddy — Giriş Yap' }} />
-          <Stack.Screen name="karsilama" options={{ title: 'CodeBuddy — Başlangıç Seçimi' }} />
-          <Stack.Screen name="sinif" options={{ title: 'CodeBuddy — Sınıfına Katıl' }} />
-          <Stack.Screen name="oyunlar" options={{ title: 'CodeBuddy — Demo Oyunlar' }} />
-          <Stack.Screen name="hazine-avcisi" options={{ title: 'CodeBuddy | Hazine Avcısı' }} />
-          <Stack.Screen name="dans-kombosu" options={{ title: 'CodeBuddy | Dans Kombosu' }} />
-          <Stack.Screen name="sera-nobeti" options={{ title: 'CodeBuddy | Sera Nöbeti' }} />
-          <Stack.Screen name="oda-atolyesi" options={{ title: 'CodeBuddy | Oda Atölyesi' }} />
-          <Stack.Screen name="ray-kosusu" options={{ title: 'CodeBuddy | Ray Koşusu' }} />
-          <Stack.Screen name="cek-birak-golf" options={{ title: 'CodeBuddy | Çek Bırak Golf' }} />
-          <Stack.Screen name="drag-yarisi" options={{ title: 'CodeBuddy | Drag Yarışı' }} />
-          <Stack.Screen name="iz-arenasi" options={{ title: 'CodeBuddy | İz Arenası' }} />
-          <Stack.Screen name="stil-atolyesi" options={{ title: "CodeBuddy | Stil Atölyesi" }} />
-          <Stack.Screen name="cizgi-arenasi" options={{ title: "CodeBuddy | Çizgi Arenası" }} />
-          <Stack.Screen name="bulut-parkuru" options={{ title: 'CodeBuddy | Bulut Parkuru' }} />
-          <Stack.Screen name="iki-kisilik-dart" options={{ title: 'CodeBuddy | İki Kişilik Dart' }} />
-          <Stack.Screen name="basket-atma" options={{ title: 'CodeBuddy | Basket Atma' }} />
-          <Stack.Screen name="mahalle-kargo" options={{ title: 'CodeBuddy | Mahalle Kargo' }} />
-          <Stack.Screen name="hayvan-ciftligi" options={{ title: 'CodeBuddy | Hayvan Çiftliği' }} />
-          <Stack.Screen name="python-dersi/[id]" options={{ title: 'CodeBuddy | Python dersi' }} />
-          <Stack.Screen name="yardim" options={{ title: 'CodeBuddy — Nasıl keşfederim?' }} />
-        </Stack>
-      </LocalSessionProvider>
+      <ThemeProvider>
+        <StatusBar style="dark" />
+        <LocalSessionProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.sand },
+              animation: reduceMotion ? 'none' : 'fade',
+            }}
+          >
+            <Stack.Screen name="index" options={{ title: 'CodeBuddy — Hoş geldin' }} />
+            <Stack.Screen name="giris" options={{ title: 'CodeBuddy — Giriş Yap' }} />
+            <Stack.Screen name="karsilama" options={{ title: 'CodeBuddy — Başlangıç Seçimi' }} />
+            <Stack.Screen name="sinif" options={{ title: 'CodeBuddy — Sınıfına Katıl' }} />
+            <Stack.Screen name="oyunlar" options={{ title: 'CodeBuddy — Demo Oyunlar' }} />
+            <Stack.Screen name="hazine-avcisi" options={{ title: 'CodeBuddy | Hazine Avcısı' }} />
+            <Stack.Screen name="dans-kombosu" options={{ title: 'CodeBuddy | Dans Kombosu' }} />
+            <Stack.Screen name="sera-nobeti" options={{ title: 'CodeBuddy | Sera Nöbeti' }} />
+            <Stack.Screen name="oda-atolyesi" options={{ title: 'CodeBuddy | Oda Atölyesi' }} />
+            <Stack.Screen name="ray-kosusu" options={{ title: 'CodeBuddy | Ray Koşusu' }} />
+            <Stack.Screen name="cek-birak-golf" options={{ title: 'CodeBuddy | Çek Bırak Golf' }} />
+            <Stack.Screen name="drag-yarisi" options={{ title: 'CodeBuddy | Drag Yarışı' }} />
+            <Stack.Screen name="iz-arenasi" options={{ title: 'CodeBuddy | İz Arenası' }} />
+            <Stack.Screen name="stil-atolyesi" options={{ title: "CodeBuddy | Stil Atölyesi" }} />
+            <Stack.Screen name="cizgi-arenasi" options={{ title: "CodeBuddy | Çizgi Arenası" }} />
+            <Stack.Screen name="bulut-parkuru" options={{ title: 'CodeBuddy | Bulut Parkuru' }} />
+            <Stack.Screen name="iki-kisilik-dart" options={{ title: 'CodeBuddy | İki Kişilik Dart' }} />
+            <Stack.Screen name="basket-atma" options={{ title: 'CodeBuddy | Basket Atma' }} />
+            <Stack.Screen name="mahalle-kargo" options={{ title: 'CodeBuddy | Mahalle Kargo' }} />
+            <Stack.Screen name="hayvan-ciftligi" options={{ title: 'CodeBuddy | Hayvan Çiftliği' }} />
+            <Stack.Screen name="python-dersi/[id]" options={{ title: 'CodeBuddy | Python dersi' }} />
+            <Stack.Screen name="yardim" options={{ title: 'CodeBuddy — Nasıl keşfederim?' }} />
+          </Stack>
+        </LocalSessionProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

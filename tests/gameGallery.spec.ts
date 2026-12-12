@@ -9,10 +9,11 @@ test('the gallery shows visual subjects and leads to both games and the lesson r
   await expect(greenhouse).toBeVisible();
   const first = (await cargo.boundingBox())!;
   const second = (await greenhouse.boundingBox())!;
-  expect(second.x).toBeGreaterThan(first.x);
-  expect(Math.abs(second.y - first.y)).toBeLessThan(2);
+  // Tam listede Mahalle Kargo, Sera Nöbeti'nden önce gelir: ya aynı satırda solda ya da daha yukarıda.
+  if (Math.abs(second.y - first.y) < 2) expect(second.x).toBeGreaterThan(first.x);
+  else expect(second.y).toBeGreaterThan(first.y);
   await page.screenshot({ path: info.outputPath('oyun-galerisi.png') });
-  await page.getByRole('button', { name: 'Öğrenme rotasına git' }).click();
+  await page.getByRole('button', { name: 'Derslere git' }).click();
   await expect(page.getByRole('heading', { name: 'Python öğrenme rotası' })).toBeInViewport();
   await page.getByRole('button', { name: /^Dans Kombosu dersi, Koreografi/ }).click();
   await page.getByRole('button', { name: 'Buddy’yle hazırlan' }).click();

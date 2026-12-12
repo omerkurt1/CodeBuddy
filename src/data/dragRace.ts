@@ -35,16 +35,26 @@ export function dragQuestion(round: number, currentSpeed: number) {
 
 export type Transmission = 'manual' | 'automatic';
 
+export const dragCars = {
+  sport: { name: 'Spor', label: 'Manuel spor otomobil', transmission: 'manual', band: [5700, 7300], launch: 1, pull: 1 },
+  hatchback: { name: 'Hatchback', label: 'Otomatik hatchback', transmission: 'automatic', band: [5700, 7300], launch: 1, pull: 1 },
+  sedan: { name: 'Spor Sedan', label: 'Manuel spor sedan', transmission: 'manual', band: [5500, 7400], launch: .95, pull: 1.05 },
+  formula: { name: 'Formula', label: 'Manuel Formula', transmission: 'manual', band: [5900, 6900], launch: 1.04, pull: 1.12 },
+  future: { name: 'Fütürist', label: 'Otomatik Fütürist', transmission: 'automatic', band: [5700, 7300], launch: 1.15, pull: 1.04 },
+} as const;
+export type DragCar = keyof typeof dragCars;
+export const dragCarIds = Object.keys(dragCars) as DragCar[];
+
 export type Race = {
   phase: 'ready' | 'countdown' | 'race' | 'question' | 'finish';
   elapsed: number; x: number; sceneX: number; rivalX: number; speed: number; rivalSpeed: number;
-  transmission: Transmission; revs: number; gear: number; cooldown: number; nitro: number; questionTime: number; warning?: number; asked: boolean;
+  car: DragCar; transmission: Transmission; revs: number; gear: number; cooldown: number; lever: number; shiftDirection: -1 | 1; nitro: number; questionTime: number; warning?: number; asked: boolean;
   message: string; messageTime: number; phaseTime: number; rivalFinish?: number; won?: boolean;
 };
 
-export const newRace = (transmission: Transmission = 'manual'): Race => ({
+export const newRace = (transmission: Transmission = 'manual', car: DragCar = transmission === 'automatic' ? 'hatchback' : 'sport'): Race => ({
   phase: 'ready', elapsed: 0, x: 0, sceneX: 0, rivalX: 0, speed: 0, rivalSpeed: 0, gear: 1,
-  transmission, revs: 1100, cooldown: 0, nitro: 0, questionTime: answerSeconds, asked: false, message: '', messageTime: 0, phaseTime: 0,
+  car, transmission: dragCars[car].transmission, revs: 1100, cooldown: 0, lever: 0, shiftDirection: 1, nitro: 0, questionTime: answerSeconds, asked: false, message: '', messageTime: 0, phaseTime: 0,
 });
 export const startRace = (race: Race): Race => race.phase === 'ready' ? { ...race, phase: 'countdown', phaseTime: 2.4 } : race;
 
@@ -57,12 +67,13 @@ function targetRpm(race: Race, throttle: boolean) {
 
 export function shift(race: Race, delta: -1 | 1, throttle: boolean): Race {
   if (race.phase !== 'race' || race.cooldown > 0 || race.gear + delta < 1 || race.gear + delta > 5) return race;
-  const revs = targetRpm(race, throttle);
-  const clean = revs >= 5700 && revs <= 7300;
+  const revs = race.transmission === 'manual' ? rpm(race) : targetRpm(race, throttle);
+  const [low, high] = dragCars[race.car].band;
+  const clean = revs >= low && revs <= high;
   const gear = race.gear + delta;
   return {
-    ...race, gear, cooldown: delta === 1 ? clean ? .12 : .48 : .27,
-    message: delta < 0 ? `${gear}. vitese indin` : clean ? 'Tam zamanında!' : revs < 5700 ? 'Erken vites' : 'Geç vites',
+    ...race, gear, lever: .22, shiftDirection: delta, cooldown: delta === 1 ? clean ? .12 : .48 : .27,
+    message: delta < 0 ? `${gear}. vitese indin` : clean ? 'Tam zamanında!' : revs < low ? 'Erken vites' : 'Geç vites',
     messageTime: .9,
   };
 }
@@ -97,9 +108,10 @@ export function advanceDrag(race: Race, seconds: number, throttle: boolean, roun
     race = shift(race, 1, throttle);
   }
   const maxSpeed = maxByGear[race.gear - 1];
+  const car = dragCars[race.car];
   const acceleration = !throttle ? -9 : race.cooldown > 0 ? -3.4
     : race.speed > maxSpeed ? -2.6
-      : accelByGear[race.gear - 1] * Math.min(1, .66 + race.speed / maxSpeed) * Math.min(1, (maxSpeed - race.speed) / 9);
+      : accelByGear[race.gear - 1] * (race.gear === 1 ? car.launch : car.pull) * Math.min(1, .66 + race.speed / maxSpeed) * Math.min(1, (maxSpeed - race.speed) / 9);
   const speed = Math.max(0, race.speed + acceleration * seconds);
   const x = race.x + (speed + race.speed) / 7.2 * seconds;
   const opponent = opponents[round];
@@ -112,6 +124,7 @@ export function advanceDrag(race: Race, seconds: number, throttle: boolean, roun
     ...race, speed,
     revs: race.revs + (targetRpm({ ...race, speed }, throttle) - race.revs) * (1 - Math.exp(-seconds / .14)),
     rivalSpeed, x, sceneX: race.sceneX + x - race.x, rivalX: Math.min(distance, rivalX), rivalFinish, elapsed: race.elapsed + seconds,
+    lever: Math.max(0, race.lever - seconds),
     cooldown: Math.max(0, race.cooldown - seconds), nitro: Math.max(0, race.nitro - seconds), messageTime: Math.max(0, race.messageTime - seconds),
   };
   if (!race.asked && x >= distance / 2) return { ...next, warning: questionWarningSeconds, asked: true };

@@ -127,6 +127,16 @@ Kaynak ZIP dosyalarını aynı klasöre koyup `bpy==4.3.0`, `numpy<2` ve `Pillow
 python -B tools/launch/render.py --sources <kaynak-klasoru>
 ```
 
+## Drag Yarışı görselleri
+
+Spor Sedan, Formula ve Fütürist [Kenney Car Kit](https://kenney.nl/assets/car-kit) paketinden. Kokpitin [gaz pedalı](https://grab3d.com/models/vehicles/car-pedals/) ve [vitesi](https://grab3d.com/models/vehicles/gear-shift/) Grab3D’den. Bu kaynaklar CC0 lisanslı. Grab3D parçaları Blender betikleriyle modellenmiş. Üreticinin lisans metnine göre betikleri yazarken yapay zekâdan yardım alınmış. Geometri ve dokular üretken yapay zekâyla oluşturulmamış.
+
+Kaynak klasöründe `car-pedals.glb`, `gear-shift.glb`, `kenney-sedan-sports.glb`, `kenney-race.glb` ve `kenney-race-future.glb` dosyalarını, ayrıca Kenney’nin `Textures/colormap.png` dokusunu bulundur. Görselleri yeniden işlemek için Chrome kurulu ortamda aşağıdaki komutu çalıştır.
+
+```sh
+node tools/drag-race/render-cockpit.cjs <kaynak-klasoru>
+```
+
 ## Hayvan Çiftliği
 
 **Oyunlar → Hayvan Çiftliği** kartından aç. `ciftlik.py` içindeki koyun çağrısını düzelt. Tavuk ve civciv, koyun, inek ve ördek sahnede sırayla hareket eder. Tamamlanan görev mevcut SQLite oturumunda saklanır.

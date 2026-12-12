@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import atlas from '../../assets/bulut-parkuru/atlas.json';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
@@ -14,7 +14,7 @@ import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMot
 import { LiveCodeStrip } from '../components/LiveCodeStrip';
 import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
-import { advanceDuck, cloudLesson, ground, newDuckRun, obstacleBottom, requestJump, reviveDuck, routes, sceneHeight, type Runner } from '../data/bulutParkuru';
+import { advanceDuck, cloudLesson, ground, newDuckRun, obstacleBottom, requestJump, requestSlide, reviveDuck, routes, sceneHeight, type Runner } from '../data/bulutParkuru';
 import { playCue } from '../data/demoAudio';
 import { fonts } from '../theme';
 
@@ -24,6 +24,8 @@ const art = {
   snowLeft: require('../../assets/bulut-parkuru/snowLeft.webp'),
   snowTurf: require('../../assets/bulut-parkuru/snowTurf.webp'),
   snowRight: require('../../assets/bulut-parkuru/snowRight.webp'),
+  gate: require('../../assets/bulut-parkuru/gate.webp'),
+  trail: require('../../assets/bulut-parkuru/slide-trail.webp'),
   crate: require('../../assets/bulut-parkuru/crate.webp'),
   stomper: require('../../assets/bulut-parkuru/stomper.webp'),
   sky: require('../../assets/bulut-parkuru/sky.webp'),
@@ -53,6 +55,8 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
   const hud = useGameCodeHud('tur_donusumu');
   const { pushCode, resetCode, advanceQuestion } = hud;
   const layout = routes[game.route];
+  const [stageTouched, setStageTouched] = useState(false);
+  const touch = useRef<{ x: number; y: number; swiped: boolean } | null>(null);
   const starSound = useAudioPlayer(require('../../assets/demo-audio/star.wav'));
   const lastStarCount = useRef(0);
   useEffect(() => {
@@ -65,6 +69,7 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
   const [loadError, setLoadError] = useState(false);
   const reduced = useReducedLessonMotion();
   const wide = viewport.width >= 650;
+  const keyboardControls = Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
   const width = Math.max(240, Math.min(viewport.width - 22, 960, wide ? (viewport.height - 190) * 2.24 : Infinity));
   const logicalWidth = wide ? 640 : 390;
   const height = width / logicalWidth * sceneHeight;
@@ -92,7 +97,11 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
     if (Platform.OS !== 'web' || !playing) return;
     function key(event: KeyboardEvent) {
       const pressedButton = event.target instanceof HTMLElement && event.target.closest('button, [role="button"]');
-      if (!event.repeat && (event.code === 'ArrowUp' || event.code === 'Space' && !pressedButton)) {
+      if (event.repeat) return;
+      if (event.code === 'ArrowDown') {
+        event.preventDefault();
+        setGame(requestSlide);
+      } else if (event.code === 'ArrowUp' || event.code === 'Space' && !pressedButton) {
         event.preventDefault();
         pushCode(hud.difficulty === 'kolay' ? 'zipla()' : 'zipla(yukseklik=12)', 'Engeli aş!');
         setGame(requestJump);
@@ -107,7 +116,7 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
       <StatusBar style="dark" />
       {review}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView scrollEnabled={!playing || !stageTouched} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={[s.shell, { width }]}>
           <View style={s.top}>
             <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.back}>
@@ -121,7 +130,7 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
           </View>
           {game.phase === 'ready' && <View style={s.routes}>
             {routes.map(({ name }, index) => <Action key={name} accessibilityLabel={name}
-              accessibilityState={{ selected: index === game.route }} onPress={() => setGame(newDuckRun(index))}
+              accessibilityState={{ selected: index === game.route }} aria-pressed={index === game.route} onPress={() => setGame(newDuckRun(index))}
               style={[s.route, index === game.route && s.routeActive]}>
               <Copy style={s.routeLabel}>{name}</Copy>
             </Action>)}
@@ -135,14 +144,30 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
               <View style={[s.completion, { width: `${game.x / layout.finish * 100}%` }]} />
             </View>
             {playing && <LiveCodeStrip entries={hud.liveEntries} level={hud.liveLevel} compact={!wide} />}
-            {playing && <Pressable accessibilityLabel="Parkura dokun ve zıpla" onTouchStart={() => {
-                pushCode('zipla()', 'Parkurda zıpladı');
-                setGame(requestJump);
+            {playing && <Pressable accessibilityLabel="Parkura dokun ve zıpla" onTouchStart={({ nativeEvent }) => {
+                setStageTouched(true);
+                const point = nativeEvent.changedTouches?.[0] ?? nativeEvent;
+                touch.current = { x: point.pageX, y: point.pageY, swiped: false };
               }}
-              onPressIn={() => {
-                pushCode('zipla()', 'Parkurda zıpladı');
+              onTouchMove={({ nativeEvent }) => {
+                const start = touch.current;
+                if (!start || start.swiped) return;
+                const point = nativeEvent.changedTouches?.[0] ?? nativeEvent;
+                const dy = point.pageY - start.y;
+                if (dy >= 24 && dy > Math.abs(point.pageX - start.x)) {
+                  start.swiped = true;
+                  setGame(requestSlide);
+                }
+              }}
+              onTouchEnd={() => setStageTouched(false)}
+              onTouchCancel={() => { touch.current = null; setStageTouched(false); }}
+              onPress={() => {
+                const swiped = touch.current?.swiped;
+                touch.current = null;
+                if (swiped) return;
+                pushCode('zipla()', 'Engeli aş!');
                 setGame(requestJump);
-              }} style={StyleSheet.absoluteFill} />}
+              }} style={[StyleSheet.absoluteFill, Platform.OS === 'web' && s.gestures]} />}
             {game.phase === 'question' && (
               <InStageChallengeOverlay
                 question={hud.currentQuestion}
@@ -187,9 +212,12 @@ function DuckRun({ active, review, remember }: { active: boolean; review: React.
           </View>
           <View style={s.bottom}>
             <View style={s.instructions}>
-              <Copy style={s.instruction}>{Platform.OS === 'web' ? 'Dokun veya Boşluk tuşuna bas.' : 'Zıplamak için ekrana dokun.'}</Copy>
+              <Copy style={s.instruction}>{keyboardControls ? 'Boşluk: zıpla · ↓: kay' : 'Dokun: zıpla · Aşağı kaydır: kay'}</Copy>
               <Copy style={s.life}>{game.spent ? 'Ekstra can kullanıldı' : '1 geri dönüş hakkı'}</Copy>
             </View>
+            <Action accessibilityLabel="Kay" disabled={!playing} onPress={() => setGame(requestSlide)} style={[s.jump, s.slide]}>
+              <Feather name="arrow-down" size={17} color={c.white} /><Copy style={s.jumpText}>Kay</Copy>
+            </Action>
             <Action accessibilityLabel="Zıpla" disabled={!playing} onPress={() => {
               pushCode('zipla()', 'Engel geçişi');
               setGame(requestJump);
@@ -232,9 +260,16 @@ function drawings(game: Runner, width: number, reduced: boolean) {
     }
     draw(`right-${start}`, tileRight, end - cap - camera, top, cap, sceneHeight - top);
   }
+  if (layout.ledge) {
+    const [start, end, top = ground] = layout.ledge;
+    draw('ledge-l', tileLeft, start - camera, top, 32, 20);
+    draw('ledge-m', tileMiddle, start + 32 - camera, top, end - start - 64, 20);
+    draw('ledge-r', tileRight, end - 32 - camera, top, 32, 20);
+  }
   for (const item of layout.obstacles) {
     const bottom = obstacleBottom(item, game.route, game.x);
-    draw(`obstacle-${item.x}`, item.kind, item.x - camera, bottom - item.h, item.w, item.h);
+    const visualHeight = item.kind === 'gate' ? item.h * 312 / 240 : item.h;
+    draw(`obstacle-${item.x}`, item.kind, item.x - camera, bottom - item.h, item.w, visualHeight);
   }
   for (const star of layout.stars) {
     if (!game.stars.includes(star.id)) draw(`star-${star.id}`, 'star', star.x - camera - 10, star.y - 10, 20, 20);
@@ -244,9 +279,11 @@ function drawings(game: Runner, width: number, reduced: boolean) {
     : game.phase !== 'run' ? 'idle' : game.grounded ? 'run' : game.vy < 0 ? 'rise' : 'fall';
   const [offset, length] = atlas.clips[pose];
   const frame = offset + (pose === 'hurt' ? length - 1 : reduced ? 0
-    : pose === 'run' ? Math.floor(game.poseAge * 22) % length : Math.min(length - 1, Math.floor(game.poseAge * 17)));
-  const h = 58;
-  const w = h * atlas.width / atlas.height;
+    : pose === 'run' && game.slide > 0 ? 2 : pose === 'run' ? Math.floor(game.poseAge * 22) % length : Math.min(length - 1, Math.floor(game.poseAge * 17)));
+  const sliding = game.slide > 0 && game.phase === 'run';
+  if (sliding && !reduced) draw('slide-trail', 'trail', game.x - camera - 49, game.feet - 14, 37, 15);
+  const h = sliding ? 34 : 58;
+  const w = (sliding ? 61 : 58) * atlas.width / atlas.height;
   draw('duck', 'duck', game.x - w / 2 - camera, Math.min(game.feet, sceneHeight - 6) - h * atlas.feet[frame] / atlas.height, w, h, frame);
   return pieces;
 }
@@ -336,6 +373,8 @@ const s = StyleSheet.create({
   blank: { color: c.peach },
   options: { flexDirection: 'row', gap: 7 },
   choice: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: c.peach },
+  gestures: { touchAction: 'none' } as ViewStyle,
+  slide: { backgroundColor: '#38516E' },
   bottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   instructions: { flex: 1, minWidth: 130 },
   instruction: { color: c.ink, fontFamily: fonts.extraBold, fontSize: 14 },

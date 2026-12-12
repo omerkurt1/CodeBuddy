@@ -5,21 +5,29 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { InStageChallengeOverlay } from '../components/CodeChallengeCard';
 import { RememberLesson, useArcadeLesson, useGameForeground, useReducedLessonMotion } from '../components/LessonIntro';
 import { LiveCodeStrip } from '../components/LiveCodeStrip';
 import { useGameCodeHud } from '../components/useGameCodeHud';
 import { Action, Copy } from '../components/ui';
-import { advanceDrag, answerDrag, distance, dragLesson, newRace, nitroGain, nitroSeconds, opponents, rpm, shift, startRace, type Race } from '../data/dragRace';
+import { advanceDrag, answerDrag, distance, dragCarIds, dragCars, dragLesson, newRace, nitroGain, nitroSeconds, opponents, rpm, shift, startRace, type Race } from '../data/dragRace';
 import { playCue, startEngine, tuneEngine } from '../data/demoAudio';
 import { fonts } from '../theme';
 
 const art = {
   background: require('../../assets/drag-race/track.webp'),
-  actor: require('../../assets/drag-race/player.webp'),
-  rival: require('../../assets/drag-race/rival.webp'),
+  sport: require('../../assets/drag-race/player.webp'),
+  hatchback: require('../../assets/drag-race/rival.webp'),
+  sedan: require('../../assets/drag-race/sedan.webp'),
+  formula: require('../../assets/drag-race/formula.webp'),
+  future: require('../../assets/drag-race/future.webp'),
+  pedal: require('../../assets/drag-race/pedal-rest.webp'),
+  pedalPressed: require('../../assets/drag-race/pedal-pressed.webp'),
+  shifter: require('../../assets/drag-race/shift-rest.webp'),
+  shiftUp: require('../../assets/drag-race/shift-up.webp'),
+  shiftDown: require('../../assets/drag-race/shift-down.webp'),
   nitro: require('../../assets/drag-race/nitro.webp'),
   smoke: require('../../assets/drag-race/smoke.webp'),
 };
@@ -33,6 +41,7 @@ export default function DragRace() {
   const [race, setRace] = useState(newRace);
   const [round, setRound] = useState(0);
   const [gas, setGas] = useState(false);
+  const pedalPointer = useRef<number | null>(null);
   const [keyGas, setKeyGas] = useState(false);
   const [best, setBest] = useState<number>();
   const reduced = useReducedLessonMotion();
@@ -41,7 +50,9 @@ export default function DragRace() {
   const trackWidth = Math.min(1080, width - 20);
   const trackHeight = Math.round(Math.max(318, Math.min(440, trackWidth * .44)));
   const revs = rpm(race);
-  const inBand = revs >= 5700 && revs <= 7300;
+  const [lowRpm, highRpm] = dragCars[race.car].band;
+  const inBand = revs >= lowRpm && revs <= highRpm;
+  const narrowGarage = trackWidth < 610;
   const automatic = race.transmission === 'automatic';
   const hud = useGameCodeHud('degiskenler');
   const { pushCode, resetCode, advanceQuestion } = hud;
@@ -96,6 +107,22 @@ export default function DragRace() {
   }, [active, round, throttle]);
 
   useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    function release(event: PointerEvent) {
+      if (event.pointerId === pedalPointer.current) {
+        pedalPointer.current = null;
+        setGas(false);
+      }
+    }
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, []);
+
+  useEffect(() => {
     if (Platform.OS !== 'web' || learning.paused || !foreground) return;
     const isGas = (event: KeyboardEvent) => event.code === 'ArrowUp' || event.code === 'KeyW';
     const down = (event: KeyboardEvent) => {
@@ -109,7 +136,7 @@ export default function DragRace() {
       }
     };
     const up = (event: KeyboardEvent) => { if (isGas(event)) setKeyGas(false); };
-    const cancel = () => { setGas(false); setKeyGas(false); };
+    const cancel = () => { pedalPointer.current = null; setGas(false); setKeyGas(false); };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', cancel);
@@ -133,7 +160,7 @@ export default function DragRace() {
     setGas(false);
     setKeyGas(false);
     setRound(next);
-    setRace(newRace(race.transmission));
+    setRace(newRace(race.transmission, race.car));
   }
 
   if (learning.intro) return learning.intro;
@@ -142,7 +169,7 @@ export default function DragRace() {
     <SafeAreaView style={s.page}>
       <StatusBar style="light" />
       {learning.review}
-      <ScrollView scrollEnabled={!gas} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
+      <ScrollView scrollEnabled={Platform.OS === 'web' || !gas} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
         <View style={[s.desk, { width: trackWidth }]}>
           <View style={s.header}>
             <Action accessibilityLabel="Oyunlar" onPress={() => router.replace('/oyunlar')} style={s.headerIcon}>
@@ -162,18 +189,22 @@ export default function DragRace() {
             </Action>
           </View>
           <RememberLesson onPress={remember} ink={c.aqua} />
-          {race.phase === 'ready' && <View style={s.garage}>
-            <Action accessibilityLabel="Manuel spor otomobil" accessibilityState={{ selected: !automatic }}
-              onPress={() => setRace(newRace('manual'))} style={[s.carChoice, !automatic && s.carSelected]}>
-              <Image source={art.actor} style={s.garageCar} contentFit="contain" />
-              <Copy style={s.carLabel}>Spor · Manuel</Copy>
-            </Action>
-            <Action accessibilityLabel="Otomatik hatchback" accessibilityState={{ selected: automatic }}
-              onPress={() => setRace(newRace('automatic'))} style={[s.carChoice, automatic && s.carSelected]}>
-              <Image source={art.rival} style={s.garageCar} contentFit="contain" />
-              <Copy style={s.carLabel}>Hatchback · Otomatik</Copy>
-            </Action>
-          </View>}
+          {race.phase === 'ready' && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={narrowGarage} contentContainerStyle={s.garage}
+              accessibilityLabel="Araç seçimi">
+              {dragCarIds.map((id) => {
+                const car = dragCars[id];
+                const selected = race.car === id;
+                return <Action key={id} accessibilityLabel={car.label} accessibilityState={{ selected }} aria-pressed={selected}
+                  onPress={() => setRace(newRace(car.transmission, id))}
+                  style={[s.carChoice, { width: narrowGarage ? 106 : (trackWidth - 32) / dragCarIds.length }, selected && s.carSelected]}>
+                  <Image source={art[id]} style={s.garageCar} contentFit="contain" accessible={false} />
+                  <Copy style={s.carLabel}>{car.name}</Copy>
+                  <Copy style={s.carTransmission}>{car.transmission === 'manual' ? 'Manuel' : 'Otomatik'}</Copy>
+                </Action>;
+              })}
+            </ScrollView>
+          )}
           <View style={[s.scene, { height: trackHeight }]} testID="drag-track">
             <Track race={race} width={trackWidth} height={trackHeight} reduced={reduced} />
             <View pointerEvents="none" style={s.raceHud}>
@@ -233,17 +264,26 @@ export default function DragRace() {
           </View>
           <View style={s.cockpit}>
             <View style={s.pedalColumn}>
-              <Action accessibilityLabel="Gaz pedalı" accessibilityValue={{ text: throttle ? 'Basılı' : 'Bırakıldı' }}
-                disabled={race.phase !== 'race' && race.phase !== 'countdown'} style={[s.pedal, throttle && s.pedalDown]}
-                onPressIn={() => setGas(true)} onPressOut={() => setGas(false)}>
-                <View style={s.grips}><View style={s.grip} /><View style={s.grip} /><View style={s.grip} /></View>
+              <Action accessibilityLabel="Gaz pedalı" accessibilityValue={{ text: throttle ? 'Basılı' : 'Bırakıldı' }} aria-pressed={throttle}
+                disabled={race.phase !== 'race' && race.phase !== 'countdown'} style={[s.pedal, Platform.OS === 'web' && s.pedalWeb, throttle && s.pedalDown]}
+                pressedStyle={s.cockpitPressed}
+                onPointerDown={Platform.OS === 'web' ? ({ nativeEvent }) => {
+                  if (nativeEvent.button === 0 && (race.phase === 'race' || race.phase === 'countdown')) {
+                    pedalPointer.current = nativeEvent.pointerId;
+                    setGas(true);
+                  }
+                } : undefined}
+                onPressIn={Platform.OS !== 'web' ? () => setGas(true) : undefined}
+                onPressOut={Platform.OS !== 'web' ? () => setGas(false) : undefined}>
+                <Image source={throttle ? art.pedalPressed : art.pedal} style={s.pedalModel} contentFit="contain"
+                  accessible={false} transition={reduced ? 0 : 60} />
                 <Copy style={s.controlText}>GAZ</Copy>
               </Action>
             </View>
             <View style={s.instrument}>
               <View style={s.gauge} accessibilityLabel={`${revs} devir`}>
                 {dials.map((tick) => <View key={tick} style={[s.tickTurn, { transform: [{ rotate: `${-126 + tick * 15.75}deg` }] }]}>
-                  <View style={[s.tick, tick >= 12 && tick <= 14 ? s.tickGood : tick >= 15 ? s.tickRed : undefined]} />
+                  <View style={[s.tick, tick * 500 >= lowRpm && tick * 500 <= highRpm ? s.tickGood : tick * 500 > highRpm ? s.tickRed : undefined]} />
                 </View>)}
                 <View style={[s.needleTurn, { transform: [{ rotate: `${-126 + revs / 8000 * 252}deg` }] }]}>
                   <View style={s.needle} />
@@ -256,26 +296,25 @@ export default function DragRace() {
               <Copy style={s.rev} testID="drag-rpm">{revs} dev/dk</Copy>
             </View>
             <View style={s.gearColumn}>
-              {automatic ? <Copy style={s.automatic}>OTOMATİK</Copy> : <>
-              <Action accessibilityLabel="Vites yükselt" disabled={race.phase !== 'race' || race.gear === 5}
-                style={[s.gearButton, inBand && s.shiftReady]} onPress={() => {
-                  pushCode(`vites = ${Math.min(5, race.gear + 1)}`, `${Math.round(race.speed)} km/sa`);
-                  setRace((previous) => shift(previous, 1, throttle));
-                }}>
-                <Feather name="chevron-up" size={24} color={c.ink} />
-              </Action>
-              <View style={s.shifterSlot} pointerEvents="none">
-                <View style={s.shifterStem} />
-                <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>
+              <View style={[s.shiftBay, automatic && s.autoBay]}>
+                {automatic ? <><Copy style={s.drive}>D</Copy><Copy style={s.automatic}>OTOMATİK</Copy></> : <>
+                  <Image source={race.lever <= 0 || reduced ? art.shifter : race.shiftDirection > 0 ? art.shiftUp : art.shiftDown}
+                    style={s.shifterModel} contentFit="contain" accessible={false} transition={reduced ? 0 : 55} />
+                  <View style={s.shiftButtons}>
+                    {([1, -1] as const).map((direction) => (
+                      <Action key={direction} accessibilityLabel={direction > 0 ? 'Vites yükselt' : 'Vites düşür'}
+                        disabled={race.phase !== 'race' || (direction > 0 ? race.gear === 5 : race.gear === 1)}
+                        style={[s.gearButton, direction > 0 && inBand && s.shiftReady]} onPress={() => {
+                          pushCode(`vites = vites ${direction > 0 ? '+ 1' : '- 1'}`, `${Math.round(race.speed)} km/sa`);
+                          setRace((previous) => shift(previous, direction, throttle));
+                        }}>
+                        <Feather name={direction > 0 ? 'chevron-up' : 'chevron-down'} size={22} color={c.ink} />
+                      </Action>
+                    ))}
+                  </View>
+                </>}
               </View>
-              <Action accessibilityLabel="Vites düşür" disabled={race.phase !== 'race' || race.gear === 1}
-                style={s.gearButton} onPress={() => {
-                  pushCode(`vites = ${Math.max(1, race.gear - 1)}`, `${Math.round(race.speed)} km/sa`);
-                  setRace((previous) => shift(previous, -1, throttle));
-                }}>
-                <Feather name="chevron-down" size={24} color={c.ink} />
-              </Action></>}
-              {automatic && <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>}
+              <Copy testID="drag-gear" style={s.gear}>Vites {race.gear}</Copy>
             </View>
           </View>
           <Copy accessibilityLiveRegion="polite" style={[s.hint, race.nitro > 0 && s.nitroText]}>
@@ -303,16 +342,16 @@ function Track({ race, width, height, reduced }: { race: Race; width: number; he
     {race.x > 0 && (race.x < 12 || race.x > distance - 21) && <View style={[s.finishStripe, {
       left: race.x < 12 ? width * .54 - race.x * width * .014 : width * .54 + (distance - race.x) * width * .014,
     }]} />}
-    <Image source={race.transmission === 'automatic' ? art.actor : art.rival} accessible={false} contentFit="contain"
-      style={{ position: 'absolute', width: carWidth * .89, height: carWidth * .36, left: rivalX, bottom: height * .405 }} />
+    <Image source={race.car === 'hatchback' ? art.sport : art.hatchback} accessible={false} contentFit="contain" contentPosition="bottom"
+      style={{ position: 'absolute', width: carWidth * .89, height: carWidth * .46, left: rivalX, bottom: height * .405 }} />
     {race.speed > 18 && !reduced && <Image source={art.smoke} accessible={false} contentFit="contain" tintColor="#9CB3C8"
       style={{ position: 'absolute', width: carWidth * .34, height: carWidth * .15, left: carX - carWidth * .24, bottom: height * .25,
         opacity: .25, transform: [{ translateX: -((race.x * 12) % 17) }] }} />}
     {nitro && <Image testID="nitro-flame" source={art.nitro} accessible={false} contentFit="contain" tintColor="#58F6FF"
       style={{ position: 'absolute', width: carWidth * .65, height: carWidth * .2, left: carX - carWidth * .59, bottom: height * .252,
         opacity: flicker * Math.min(1, .5 + race.nitro / nitroSeconds), transform: [{ scaleX: flicker }] }} />}
-    <Image source={race.transmission === 'automatic' ? art.rival : art.actor} accessible={false} contentFit="contain"
-      style={{ position: 'absolute', width: carWidth, height: carWidth * .382, left: carX, bottom: height * .244 }} />
+    <Image source={art[race.car]} accessible={false} contentFit="contain" contentPosition="bottom"
+      style={{ position: 'absolute', width: carWidth, height: carWidth * .53, left: carX, bottom: height * .244 }} />
     {nitro && <View style={s.nitroWash} />}
   </View>;
 }
@@ -351,11 +390,12 @@ const s = StyleSheet.create({
   seconds: { color: c.amber, fontFamily: fonts.black, fontVariant: ['tabular-nums'] },
   eventText: { color: c.ink, fontSize: 15 },
   code: { color: c.ink, backgroundColor: c.page, borderRadius: 7, padding: 8, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
-  garage: { flexDirection: 'row', gap: 6 },
-  carChoice: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 5, borderRadius: 9, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, padding: 5 },
-  carSelected: { borderColor: c.amber, backgroundColor: '#443421' },
-  garageCar: { width: 56, height: 24 },
+  garage: { flexDirection: 'row', gap: 8, paddingBottom: 3 },
+  carChoice: { alignItems: 'center', justifyContent: 'center', borderRadius: 9, borderWidth: 1, borderColor: c.line, backgroundColor: c.panel, paddingVertical: 7 },
+  carSelected: { borderColor: c.amber, backgroundColor: '#3E3022' },
+  garageCar: { width: '86%', height: 33, marginBottom: 3 },
   carLabel: { color: c.ink, fontFamily: fonts.black, fontSize: 13 },
+  carTransmission: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 11 },
   codeOptions: { gap: 4 },
   codeOption: { minHeight: 38, paddingHorizontal: 9, justifyContent: 'center', borderWidth: 1, borderRadius: 8, borderColor: '#AC814B', backgroundColor: '#FFCB79' },
   optionCode: { color: c.page, fontSize: 15, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
@@ -364,11 +404,13 @@ const s = StyleSheet.create({
   option: { flex: 1, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: c.amber },
   cockpit: { backgroundColor: c.panel, borderRadius: 15, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 9, gap: 5 },
   pedalColumn: { flex: 1, alignItems: 'center' },
-  pedal: { height: 110, width: '86%', maxWidth: 133, borderRadius: 13, borderWidth: 2, borderBottomWidth: 7, borderColor: '#68788D', backgroundColor: '#344862', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  pedalDown: { backgroundColor: '#1A655C', borderColor: c.aqua, borderBottomWidth: 2, transform: [{ translateY: 3 }] },
-  grips: { gap: 4, width: '56%' },
-  grip: { height: 3, backgroundColor: c.muted, borderRadius: 2 },
-  controlText: { color: c.ink, fontFamily: fonts.black, fontSize: 17 },
+  pedal: { height: 125, width: '100%', maxWidth: 152, borderRadius: 12, borderWidth: 1,
+    borderColor: c.line, backgroundColor: '#151F2C', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  pedalWeb: { touchAction: 'none' } as ViewStyle,
+  pedalDown: { borderColor: c.aqua, backgroundColor: '#163637' },
+  cockpitPressed: { opacity: 1 },
+  pedalModel: { width: '91%', height: 90 },
+  controlText: { color: c.ink, fontFamily: fonts.black, fontSize: 13, letterSpacing: 1 },
   instrument: { alignItems: 'center' },
   gauge: { height: 121, width: 121, borderRadius: 61, backgroundColor: c.page, borderColor: c.line, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   tickTurn: { position: 'absolute', width: 112, height: 112, alignItems: 'center' },
@@ -381,12 +423,17 @@ const s = StyleSheet.create({
   speed: { color: c.ink, fontFamily: fonts.black, fontVariant: ['tabular-nums'], fontSize: 34, lineHeight: 39 },
   unit: { color: c.muted, fontSize: 12 },
   rev: { color: c.muted, fontFamily: fonts.extraBold, fontVariant: ['tabular-nums'], fontSize: 12, marginTop: 3 },
-  gearColumn: { flex: 1, alignItems: 'center', gap: 3 },
-  gearButton: { width: '75%', maxWidth: 91, minHeight: 43, backgroundColor: '#3E5068', borderRadius: 13, borderWidth: 1, borderBottomWidth: 4, borderColor: '#73849B', alignItems: 'center' },
+  gearColumn: { flex: 1.22, minWidth: 0, alignItems: 'center', gap: 3 },
+  shiftBay: { height: 108, width: '100%', maxWidth: 176, flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 4, gap: 3, borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: '#151F2C' },
+  autoBay: { flexDirection: 'column', gap: 0, justifyContent: 'center' },
+  drive: { color: c.aqua, fontFamily: fonts.black, fontSize: 46, lineHeight: 52 },
+  shifterModel: { flex: 1, height: 98 },
+  shiftButtons: { gap: 4 },
+  gearButton: { width: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', backgroundColor: '#2B3C53',
+    borderRadius: 9, borderWidth: 1, borderColor: '#73849B' },
   shiftReady: { backgroundColor: '#1A655C', borderColor: c.aqua },
-  shifterSlot: { minHeight: 25, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6, borderRadius: 6, backgroundColor: '#111C2C' },
-  shifterStem: { height: 13, width: 4, backgroundColor: '#B5C2D2', borderRadius: 2 },
-  gear: { color: c.ink, fontFamily: fonts.black, fontSize: 15 },
+  gear: { color: c.ink, fontFamily: fonts.black, fontSize: 14 },
   hint: { color: c.muted, fontFamily: fonts.extraBold, fontSize: 14, textAlign: 'center' },
   nitroText: { color: c.aqua },
 });

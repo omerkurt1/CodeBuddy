@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from zipfile import ZipFile
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parents[2] / 'assets' / 'bulut-parkuru'
 PREFIX = '2DPlatformerCartoonPack/'
@@ -15,8 +15,34 @@ def load(archive, name):
         return Image.open(data).convert('RGBA')
 
 
+def pack_slide_art():
+    gate = Image.new('RGBA', (192, 312))
+    draw = ImageDraw.Draw(gate)
+    draw.rounded_rectangle((147, 219, 164, 304), radius=4, fill='#5B727C', outline='#354756', width=4)
+    draw.rounded_rectangle((134, 300, 179, 311), radius=4, fill='#354756')
+    draw.rounded_rectangle((1, 1, 190, 238), radius=18, fill='#273B50', outline='#142A3D', width=5)
+    draw.rounded_rectangle((11, 11, 180, 226), radius=11, fill='#425A75')
+    draw.line((14, 198, 177, 198), fill='#172F45', width=5)
+    draw.line((17, 218, 172, 218), fill='#FFBC59', width=14)
+    for x in (45, 77, 109, 141):
+        draw.line((x - 8, 225, x + 8, 211), fill='#233449', width=8)
+    for y in (86, 132):
+        draw.line((65, y, 96, y + 26, 127, y), fill='#FFE19B', width=13, joint='curve')
+    for x in (26, 166):
+        for y in (32, 176):
+            draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill='#BDD3E5')
+    gate.save(OUT / 'gate.webp', 'WEBP', lossless=True)
+
+    trail = Image.new('RGBA', (144, 48))
+    draw = ImageDraw.Draw(trail)
+    for x, y, w, h, alpha in [(52, 30, 82, 9, 205), (28, 19, 54, 6, 168), (7, 35, 39, 5, 124)]:
+        draw.rounded_rectangle((x, y, x + w, y + h), radius=5, fill=(255, 248, 221, alpha))
+    trail.save(OUT / 'slide-trail.webp', 'WEBP', lossless=True)
+
+
 def pack(downloads):
     OUT.mkdir(parents=True, exist_ok=True)
+    pack_slide_art()
     with ZipFile(downloads / 'fowl_animal_ducky.zip') as duck:
         paths = [path for path in duck.namelist() if '/NUDE/' in path and path.endswith('.png')]
         sequences = {
